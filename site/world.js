@@ -451,45 +451,9 @@ export function buildWorld(scene) {
     addPalm(sx, sz, 0.8);
   }
 
-  // ---------------- mountains with a pass ----------------
-  const GAP = 90; // half-width of the pass
-  function addMountain(x, z, r, h) {
-    const geo = new THREE.ConeGeometry(r, h, 12, 4);
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
-      const hh = py + h / 2;
-      if (hh < 0.1 || hh > h - 0.1) continue;
-      // deterministic jagged noise per vertex
-      const n = Math.sin(px * 12.9898 + pz * 78.233) * 43758.5453;
-      const noise = (n - Math.floor(n)) - 0.5;
-      const jag = 1 + noise * 0.38 * (1 - hh / h);
-      pos.setX(i, px * jag); pos.setZ(i, pz * jag);
-      pos.setY(i, py + noise * h * 0.07);
-    }
-    paintRock(geo, h);
-    const m = new THREE.Mesh(geo, mtnMat);
-    const baseY = terrainHeightAt(x, z);
-    m.position.set(x, baseY + h / 2, z);
-    world.add(m);
-    colliders.mountains.push({ x, z, r, h, baseY });
-  }
-  // ridge left and right of the gap
-  for (let side = -1; side <= 1; side += 2) {
-    for (let i = 0; i < 7; i++) {
-      const x = side * (GAP + 130 + i * 210 + Math.random() * 60);
-      const z = Z.MTN_START - 80 - Math.random() * 440;
-      const h = 190 + Math.random() * 130;
-      addMountain(x, z, 150 + Math.random() * 90, h);
-    }
-    // gap guard walls
-    addMountain(side * (GAP + 90), Z.MTN_START - 200, 120, 160);
-    addMountain(side * (GAP + 100), Z.MTN_START - 450, 130, 180);
-    addMountain(side * (GAP + 110), Z.MTN_START - 650, 130, 170);
-  }
-  // low foothill behind gap
-  addMountain(-260, Z.MTN_END - 100, 160, 90);
-  addMountain(340, Z.MTN_END - 140, 170, 110);
+  // The central flight corridor is intentionally left open here.
+  // Natural ridge meshes are streamed in by enhanceWorld from the same
+  // mountain asset already used along the left and right map edges.
 
   // ---------------- warship ----------------
   const ship = new THREE.Group();
@@ -727,22 +691,68 @@ export async function enhanceWorld(world, colliders, launcher) {
   jobs.push(placeModel(MODEL_URL.hilltop, 120, -1750, -4780, 0.7, 0).then(m => { if (m) { addMesa(-1750, -4780, 340, 115); m.position.y += 115; } }));
   jobs.push(placeModel(MODEL_URL.hilltopRuin, 100, 2100, -5050, -1.2, 0).then(m => { if (m) { addMesa(2100, -5050, 300, 90); m.position.y += 90; } }));
 
+  // ---- natural mountain ridges on the map edges and around the central pass ----
   jobs.push(gltfLoader.loadAsync(MODEL_URL.mtnRidge).then(gltf => {
     const ridge = gltf.scene;
     const box = new THREE.Box3().setFromObject(ridge);
     const size = box.getSize(new THREE.Vector3());
-    const s = 1200 / Math.max(size.x, size.z, 0.001);
-    ridge.scale.setScalar(s);
-    const b2 = new THREE.Box3().setFromObject(ridge);
-    const cy = -b2.min.y;
-    for (const [x, z, ry] of [[-2400, -900, 0.4], [2500, -1600, -2.2], [-2300, -2400, 1.3], [2400, -4200, 0.9], [-2500, -3800, 2.6], [2200, -5000, 1.8], [-2200, -5100, 0.2]]) {
+    const baseScale = 1200 / Math.max(size.x, size.z, 0.001);
+
+    function placeRidge(x, z, ry, scaleFactor, addCollider = false) {
       const r = ridge.clone(true);
-      r.position.set(x - b2.getCenter(new THREE.Vector3()).x * 0, terrainHeightAt(x, z) + cy, z);
-      r.position.x = x;
+      r.scale.setScalar(baseScale * scaleFactor);
       r.rotation.y = ry;
+      r.updateMatrixWorld(true);
+
+      const localBounds = new THREE.Box3().setFromObject(r);
+      const localCenter = localBounds.getCenter(new THREE.Vector3());
+      const baseY = terrainHeightAt(x, z);
+      r.position.set(
+        x - localCenter.x,
+        baseY - localBounds.min.y,
+        z - localCenter.z
+      );
+      r.updateMatrixWorld(true);
       world.add(r);
+
+      if (addCollider) {
+        const bounds = new THREE.Box3().setFromObject(r);
+        const center = bounds.getCenter(new THREE.Vector3());
+        const extent = bounds.getSize(new THREE.Vector3());
+        colliders.structures.push({
+          x: center.x,
+          z: center.z,
+          hw: extent.x * 0.46,
+          hd: extent.z * 0.46,
+          h: bounds.max.y + 2,
+        });
+      }
+      return r;
     }
+
+    // Existing natural ridges at the far left/right edges are preserved.
+    for (const [x, z, ry] of [
+      [-2400, -900, 0.4], [2500, -1600, -2.2],
+      [-2300, -2400, 1.3], [2400, -4200, 0.9],
+      [-2500, -3800, 2.6], [2200, -5000, 1.8],
+      [-2200, -5100, 0.2],
+    ]) {
+      placeRidge(x, z, ry, 1.0, false);
+    }
+
+    // Replace the artificial pointed cones in the mission corridor with
+    // overlapping natural ridges, leaving a broad clear valley down the middle.
+    const centralRidges = [
+      [-390, -2725, 0.25, 0.34], [390, -2725, Math.PI - 0.25, 0.34],
+      [-410, -2945, -0.18, 0.36], [410, -2945, Math.PI + 0.18, 0.36],
+      [-390, -3165, 0.32, 0.34], [390, -3165, Math.PI - 0.32, 0.34],
+    ];
+    for (const [x, z, ry, scaleFactor] of centralRidges) {
+      placeRidge(x, z, ry, scaleFactor, true);
+    }
+
     window.__ridgeLoaded = true;
+    window.__centralRidgeCount = centralRidges.length;
   }).catch(e => console.warn('ridge model failed:', e)));
 
   // ---- low-poly city replaces procedural buildings ----
