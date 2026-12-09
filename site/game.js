@@ -718,6 +718,8 @@ let seaJetCount = 0;
 function spawnSeaJet() {
   const ownsMesh = !f18Tpl;
   const g = f18Tpl ? f18Tpl.clone(true) : buildFighter();
+  // The F-18 GLB's measured fuselage axis is local X, so align it with the
+  // world-X flyby vector instead of yawing it 90 degrees side-on.
   const fromWest = seaJetCount % 2 === 0;
   seaJetCount++;
   const altitude = Math.max(82, flight.pos.y + 32 + Math.random() * 16);
@@ -725,7 +727,7 @@ function spawnSeaJet() {
   const z = flight.pos.z + lateralOffset;
   const direction = fromWest ? 1 : -1;
   g.position.set(flight.pos.x - direction * 550, altitude, z);
-  g.rotation.y = fromWest ? -Math.PI / 2 : Math.PI / 2;
+  g.rotation.y = fromWest ? 0 : Math.PI;
   scene.add(g);
 
   // Two persistent, narrow contrails extend straight behind the engines.
