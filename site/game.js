@@ -714,15 +714,17 @@ function updateFighter(dt) {
 // ---------- F-18 flyovers over the sea (cross above the drone) ----------
 const seaJets = [];
 let seaJetTimer = 1.2;
+let seaJetCount = 0;
 function spawnSeaJet() {
   const ownsMesh = !f18Tpl;
   const g = f18Tpl ? f18Tpl.clone(true) : buildFighter();
-  const fromWest = seaJets.length % 2 === 0;
-  const altitude = Math.max(82, flight.pos.y + 34 + Math.random() * 18);
-  const lateralOffset = (Math.random() < 0.5 ? -1 : 1) * (38 + Math.random() * 20);
+  const fromWest = seaJetCount % 2 === 0;
+  seaJetCount++;
+  const altitude = Math.max(82, flight.pos.y + 32 + Math.random() * 16);
+  const lateralOffset = (Math.random() < 0.5 ? -1 : 1) * (20 + Math.random() * 12);
   const z = flight.pos.z + lateralOffset;
   const direction = fromWest ? 1 : -1;
-  g.position.set(flight.pos.x - direction * 620, altitude, z);
+  g.position.set(flight.pos.x - direction * 550, altitude, z);
   g.rotation.y = fromWest ? -Math.PI / 2 : Math.PI / 2;
   scene.add(g);
 
@@ -750,18 +752,18 @@ function spawnSeaJet() {
     mesh: g,
     ownsMesh,
     trailLines,
-    vx: direction * 820,
+    vx: direction * 620,
     direction,
   });
   audio.jetFlyby(g.position.distanceTo(flight.pos));
 }
 function updateSeaJets(dt) {
   const overSea = flight.pos.z < Z.SEA_START + 150 && flight.pos.z > Z.SEA_END - 250;
-  if (S.phase === 'fly' && overSea && seaJets.length < 2) {
+  if (S.phase === 'fly' && overSea && seaJetCount < 2) {
     seaJetTimer -= dt;
     if (seaJetTimer <= 0) {
       spawnSeaJet();
-      seaJetTimer = seaJets.length === 1 ? 2.25 : 10 + Math.random() * 4;
+      seaJetTimer = seaJetCount === 1 ? 2.25 : 10;
     }
   }
 
