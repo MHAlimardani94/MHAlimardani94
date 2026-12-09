@@ -415,8 +415,8 @@ const rt = new THREE.WebGLRenderTarget(640, 360);
   opScene.userData.cam = opCam;
 }
 
-// The Ericsson laptop is centered on the desk and faces the operator.
-// Its actual display surface receives the same live render target as the wall display.
+// The Ericsson laptop is centered on the closer desk and faces the operator.
+// Its physical display surface receives the live nose-camera render target.
 trackLoad('ترمینال اریکسون', gltfLoader.loadAsync(MODEL_URL.terminal).then(gltf => {
   const term = gltf.scene;
   const normalized = normalizeModel(term, 1.82);
