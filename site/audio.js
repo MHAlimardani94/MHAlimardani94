@@ -211,7 +211,7 @@ export class AudioSystem {
       && window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
     const musicPath = mobilePlayback
       ? './assets/mission-theme-mobile.mp3'
-      : './assets/mission-theme-desktop.mp3';
+      : './assets/mission-theme.mp3';
     const music = new Audio(musicPath);
     music.preload = 'auto';
     music.loop = true;
