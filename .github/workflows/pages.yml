@@ -34,6 +34,11 @@ jobs:
           test -f site/game.js
           test -f site/world.js
           test -f site/assets/shahed.glb
+          test -s site/assets/mission-theme.mp3
+          grep -Fq "mission-theme.mp3?v=20261209-pc" site/audio.js
+          grep -Fq "renderer.shadowMap.enabled = true" site/game.js
+          grep -Fq "const sx = 512;" site/world.js
+          grep -Fq "addCityFacadeDetails(world, city)" site/world.js
           node --input-type=module --check < site/game.js
           node --input-type=module --check < site/world.js
           node --input-type=module --check < site/audio.js
