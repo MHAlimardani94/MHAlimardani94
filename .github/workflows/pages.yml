@@ -1,0 +1,58 @@
+name: Deploy Operation Shahed to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'shahed-pages-upload.part*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Assemble and extract website
+        id: assemble
+        shell: bash
+        run: |
+          shopt -s nullglob
+          parts=(shahed-pages-upload.part*)
+          if [[ ${#parts[@]} -ne 2 ]]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Upload both shahed-pages-upload.part00 and shahed-pages-upload.part01 to deploy."
+            exit 0
+          fi
+          cat "${parts[@]}" > /tmp/shahed-pages.zip
+          mkdir -p /tmp/unpacked _site
+          unzip -q /tmp/shahed-pages.zip -d /tmp/unpacked
+          test -f /tmp/unpacked/shahed-github-pages/index.html
+          cp -a /tmp/unpacked/shahed-github-pages/. _site/
+          test -f _site/index.html
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Configure GitHub Pages
+        if: steps.assemble.outputs.ready == 'true'
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        if: steps.assemble.outputs.ready == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        if: steps.assemble.outputs.ready == 'true'
+        id: deployment
+        uses: actions/deploy-pages@v4
