@@ -85,13 +85,13 @@
   #fuelPct { color:#bfeea0; font-size:11px; font-family:Consolas,monospace; }
 
   /* radar — bottom right */
-  #radarBox { position:absolute; right:12px; bottom:12px; width:158px; text-align:center; direction:ltr; }
-  #radar { width:150px; height:150px; border-radius:50%; border:2px solid rgba(90,220,90,.6);
+  #radarBox { position:absolute; left:12px; right:auto; bottom:12px; width:214px; text-align:center; direction:ltr; }
+  #radar { width:206px; height:206px; border-radius:50%; border:2px solid rgba(90,220,90,.6);
     background:rgba(2,22,4,.72); box-shadow:0 0 14px rgba(60,200,60,.25), inset 0 0 20px rgba(0,40,0,.8); }
   #radarBox .lbl { color:#8fd47a; font-size:10px; margin-top:3px; letter-spacing:1px; }
 
   /* boost button */
-  #boostBtn { position:absolute; left:12px; bottom:64px; pointer-events:auto; color:#ffe9a0; z-index:25;
+  #boostBtn { position:absolute; right:12px; left:auto; bottom:64px; pointer-events:auto; color:#ffe9a0; z-index:25;
     background:rgba(60,45,8,.55); border:1px solid rgba(240,200,80,.5); border-radius:8px;
     padding:9px 16px; font-size:13px; font-weight:bold; cursor:pointer; direction:rtl; font-family:inherit;
     box-shadow:0 0 10px rgba(240,200,80,.15); }
@@ -107,7 +107,7 @@
   #keysPanel b { color:#eaffd0; font-family:Consolas,monospace; direction:ltr; unicode-bidi:embed; }
 
   /* camera button */
-  #camBtn { position:absolute; left:12px; bottom:14px; pointer-events:auto; color:#cfe3c9; z-index:25;
+  #camBtn { position:absolute; right:12px; left:auto; bottom:14px; pointer-events:auto; color:#cfe3c9; z-index:25;
     background:rgba(10,30,10,.55); border:1px solid rgba(120,220,100,.4); border-radius:8px;
     padding:9px 16px; font-size:13px; cursor:pointer; direction:rtl; font-family:inherit; }
   #camBtn:active { background:rgba(60,120,50,.5); }
@@ -150,9 +150,11 @@
     border:2px solid rgba(160,255,120,.7); left:29px; top:29px; }
 
   /* operator console */
-  #opConsole { position:absolute; left:0; right:0; bottom:0; height:31%; min-height:150px; display:none; pointer-events:auto;
-    background:linear-gradient(#161c16,#0b0f0b); border-top:3px solid #2c3a2a; direction:rtl; }
-  #opConsole .console-inner { display:flex; align-items:center; justify-content:space-around; height:100%; padding:6px 10px; gap:8px; flex-wrap:wrap; }
+  #opConsole { position:absolute; left:50%; right:auto; transform:translateX(-50%); bottom:12px;
+    width:auto; height:auto; min-height:0; max-width:calc(100vw - 24px); display:none;
+    pointer-events:auto; background:transparent; border:0; direction:rtl; }
+  #opConsole .console-inner { display:flex; align-items:center; justify-content:center;
+    height:auto; padding:0; gap:12px; flex-wrap:nowrap; }
   .opgrp { display:flex; flex-direction:column; gap:6px; align-items:center; }
   .oprow { display:flex; gap:6px; }
   .opbtn { width:60px; height:46px; border-radius:8px; border:2px solid #4a5c46; background:linear-gradient(#2a342a,#1a231a);
@@ -224,7 +226,7 @@
   </div>
 
   <div id="radarBox">
-    <canvas id="radar" width="150" height="150"></canvas>
+    <canvas id="radar" width="210" height="210"></canvas>
     <div class="lbl">TAC RADAR — SHAHED 1</div>
   </div>
 

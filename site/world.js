@@ -405,6 +405,10 @@ function createMissionTerrain() {
   const deepRock = new THREE.Color(0x5c554b);
   const sunRock = new THREE.Color(0xa89b83);
   const normal = geometry.attributes.normal;
+  const smooth01 = value => {
+    const t = THREE.MathUtils.clamp(value, 0, 1);
+    return t * t * (3 - 2 * t);
+  };
 
   for (let i = 0; i < count; i++) {
     const x = positions[i * 3];
@@ -434,6 +438,22 @@ function createMissionTerrain() {
       color = sand.clone().lerp(gravel, 0.12 + patch * 0.18);
       color.lerp(rock, Math.min(0.22, slope * 0.7));
     }
+    // Blend mountain colour over a broad zone so no straight texture seam
+    // remains where the ridge transitions to the city approach or sea.
+    if (z > -2820 && z < -2500) {
+      const mountainTone = deepRock.clone()
+        .lerp(rock, 0.42 + 0.12 * variation)
+        .lerp(rockLight, Math.min(0.22, slope * 0.18 + h / 900));
+      const fade = smooth01((-z - 2500) / 320);
+      color = asphalt.clone().lerp(mountainTone, fade);
+    } else if (z <= -3070 && z > -3400) {
+      const mountainTone = deepRock.clone()
+        .lerp(rock, 0.42 + 0.12 * variation)
+        .lerp(rockLight, Math.min(0.22, slope * 0.18 + h / 900));
+      const fade = smooth01((-z - 3070) / 330);
+      color = mountainTone.lerp(waterBed, fade);
+    }
+
     color.multiplyScalar(variation);
     colors[i * 3] = color.r;
     colors[i * 3 + 1] = color.g;
@@ -793,40 +813,40 @@ export function buildWorld(scene) {
   const radar = new THREE.Group();
   const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf2f2ee });
   const greyMat = new THREE.MeshLambertMaterial({ color: 0x8b9298 });
-  const basePed = new THREE.Mesh(new THREE.CylinderGeometry(14, 18, 10, 14), greyMat);
-  basePed.position.y = 5; radar.add(basePed);
-  const column = new THREE.Mesh(new THREE.CylinderGeometry(6, 8, 18, 12), whiteMat);
-  column.position.y = 19; radar.add(column);
-  // parabolic dish
+  const basePed = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.8, 2.8, 18), greyMat);
+  basePed.position.y = 1.4; radar.add(basePed);
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.9, 4.8, 16), whiteMat);
+  column.position.y = 5.2; radar.add(column);
+  // Parabolic dish sized as a compact coastal tracking antenna.
   const dish = new THREE.Mesh(
-    new THREE.SphereGeometry(30, 26, 14, 0, Math.PI * 2, 0, Math.PI / 3.1),
+    new THREE.SphereGeometry(6.2, 28, 18, 0, Math.PI * 2, 0, Math.PI / 3.1),
     new THREE.MeshLambertMaterial({ color: 0xf5f5f0, side: THREE.DoubleSide })
   );
   dish.rotation.x = Math.PI / 2.6;
-  dish.position.set(0, 42, 0);
+  dish.position.set(0, 10.4, 0);
   radar.add(dish);
-  // feed horn + struts
+  // Feed support and small receiver horn.
   for (const a of [0, 2.1, 4.2]) {
-    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 16, 5), greyMat);
-    strut.position.set(Math.sin(a) * 8, 40, -Math.cos(a) * 8 - 8);
-    strut.lookAt(0, 55, -18); radar.add(strut);
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 3.8, 8), greyMat);
+    strut.position.set(Math.sin(a) * 2.0, 10.3, -Math.cos(a) * 2.0 - 1.2);
+    strut.lookAt(0, 13.2, -4.5); radar.add(strut);
   }
-  const horn = new THREE.Mesh(new THREE.ConeGeometry(3, 6, 8), greyMat);
-  horn.position.set(0, 46, -14); horn.rotation.x = Math.PI / 2.2; radar.add(horn);
-  // support buildings
-  const b1 = new THREE.Mesh(new THREE.BoxGeometry(20, 8, 12), whiteMat);
-  b1.position.set(-38, 4, 10); radar.add(b1);
-  const b2 = b1.clone(); b2.position.set(36, 4, -6); radar.add(b2);
-  const fence = new THREE.Mesh(new THREE.BoxGeometry(120, 3, 2), new THREE.MeshLambertMaterial({ color: 0x777770, transparent: true, opacity: 0.5 }));
-  fence.position.set(0, 1.5, 28); radar.add(fence);
+  const horn = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.4, 10), greyMat);
+  horn.position.set(0, 11.2, -4.1); horn.rotation.x = Math.PI / 2.2; radar.add(horn);
+  // Compact equipment shelters and perimeter fence.
+  const b1 = new THREE.Mesh(new THREE.BoxGeometry(6, 3, 4), whiteMat);
+  b1.position.set(-8, 1.5, 6); radar.add(b1);
+  const b2 = b1.clone(); b2.position.set(8, 1.5, -5); radar.add(b2);
+  const fence = new THREE.Mesh(new THREE.BoxGeometry(25, 1.6, 0.28), new THREE.MeshLambertMaterial({ color: 0x777770, transparent: true, opacity: 0.5 }));
+  fence.position.set(0, 0.8, 9.5); radar.add(fence);
   radar.position.copy(Z.RADAR);
   radar.position.y = terrainHeightAt(Z.RADAR.x, Z.RADAR.z);
   world.add(radar);
-  colliders.radar = { x: Z.RADAR.x, z: Z.RADAR.z, r: 10, top: radar.position.y + 16, ref: radar };
+  colliders.radar = { x: Z.RADAR.x, z: Z.RADAR.z, r: 8.5, top: radar.position.y + 15, ref: radar };
 
   // rotating radar beacon on top
   const beacon = new THREE.Mesh(new THREE.SphereGeometry(1.6, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff4030 }));
-  beacon.position.set(0, 62, 0); radar.add(beacon);
+  beacon.position.set(0, 16, 0); radar.add(beacon);
   world.userData.beacon = beacon;
 
   return { world, colliders, launcher, beacon };
@@ -962,8 +982,8 @@ export async function enhanceWorld(world, colliders, launcher) {
   jobs.push(placeModel(MODEL_URL.patriot, 13.5, CR.x - 210, CR.z + 70, 2.4, 7));
   jobs.push(placeModel(MODEL_URL.patriot, 13.5, CR.x + 185, CR.z - 55, -0.6, 7));
   jobs.push(placeModel(MODEL_URL.thaad, 11.5, CR.x + 230, CR.z + 30, 1.8, 6, 0, { x: 3.6, y: 4.8, z: 11.5 }));
-  jobs.push(placeModel(MODEL_URL.radartruck, 11.5, CR.x + 145, CR.z + 92, -2.2, 6, 0, { x: 4.2, y: 6.5, z: 11.5 }));
-  jobs.push(placeModel(MODEL_URL.radartruck, 11.5, CR.x - 100, CR.z - 75, 2.9, 6, 0, { x: 4.2, y: 6.5, z: 11.5 }));
+  jobs.push(placeModel(MODEL_URL.radartruck, 11.5, CR.x + 145, CR.z + 92, -2.2, 6, 0, { x: 4.2, y: 4.8, z: 14 }));
+  jobs.push(placeModel(MODEL_URL.radartruck, 11.5, CR.x - 100, CR.z - 75, 2.9, 6, 0, { x: 4.2, y: 4.8, z: 14 }));
   jobs.push(placeModel(MODEL_URL.milradar, 5.0, CR.x - 275, CR.z - 25, 0.8, 3.0));
   const cramSites = [];
   jobs.push(placeModel(MODEL_URL.cram, 7.5, CR.x + 85, CR.z + 55, -2.2, 4.5, 0, { x: 7.5, y: 8.5, z: 7.5 }).then(m => { if (m) cramSites.push({ x: CR.x + 85, z: CR.z + 55 }); }));
@@ -1090,7 +1110,9 @@ export async function enhanceWorld(world, colliders, launcher) {
     const radar = colliders.radar.ref;
     const beacon = world.userData.beacon;
     const model = gltf.scene;
-    fitToBox(model, 13.5);
+    const sourceBounds = new THREE.Box3().setFromObject(model);
+    const sourceSize = sourceBounds.getSize(new THREE.Vector3());
+    model.scale.setScalar(13.5 / Math.max(sourceSize.x, sourceSize.y, sourceSize.z, 0.001));
     const localBounds = new THREE.Box3().setFromObject(model);
     const center = localBounds.getCenter(new THREE.Vector3());
     model.position.set(-center.x, -localBounds.min.y, -center.z);

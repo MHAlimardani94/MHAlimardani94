@@ -206,7 +206,7 @@ function installPusherPropeller(target) {
   cap.position.z = 0.22;
   rotor.add(cap);
 
-  rotor.scale.setScalar(0.5);
+  rotor.scale.setScalar(0.25);
   target.add(rotor);
   target.userData.pusherAssembly = rotor;
   return rotor;
@@ -263,11 +263,11 @@ let camMode = 0; // 0 chase, 1 nose, 2 operator
 const CAM_NAMES = ['تعقیبی', 'دماغه / HUD', 'اپراتور زمینی'];
 
 const monitorCam = noseCam.clone();
-monitorCam.aspect = 640 / 360;
+monitorCam.aspect = 1280 / 720;
 monitorCam.updateProjectionMatrix();
 const monitorHudCanvas = document.createElement('canvas');
-monitorHudCanvas.width = 640;
-monitorHudCanvas.height = 360;
+monitorHudCanvas.width = 1280;
+monitorHudCanvas.height = 720;
 const monitorHudContext = monitorHudCanvas.getContext('2d');
 const monitorHudTexture = new THREE.CanvasTexture(monitorHudCanvas);
 monitorHudTexture.colorSpace = THREE.SRGBColorSpace;
@@ -313,7 +313,7 @@ function updateMonitorAltitude(altitude) {
 
 // ---------- operator station scene (Ericsson GCS terminal) ----------
 const opScene = new THREE.Scene();
-const rt = new THREE.WebGLRenderTarget(640, 360);
+const rt = new THREE.WebGLRenderTarget(1280, 720);
 {
   opScene.background = new THREE.Color(0x050a10);
   const opHemi = new THREE.HemisphereLight(0x9fbad1, 0x11180f, 0.82);
@@ -575,7 +575,10 @@ function spawnMissile(fromPos, label) {
   const g = new THREE.Group();
   const ownsBody = !missileBodyTpl;
   if (missileBodyTpl) {
-    g.add(missileBodyTpl.clone(true));
+    // Normalize the imported missile's -X nose axis to local -Z.
+    const missileVisual = missileBodyTpl.clone(true);
+    missileVisual.rotation.y = -Math.PI / 2;
+    g.add(missileVisual);
   } else {
     const bm = new THREE.MeshLambertMaterial({ color: 0xd9dde2 });
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 3.4, 8), bm);
@@ -593,6 +596,7 @@ function spawnMissile(fromPos, label) {
     trail: [], ownsBody,
   };
   m.dir.copy(new THREE.Vector3().subVectors(flight.pos, fromPos)).normalize();
+  g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), m.dir);
   missiles.push(m);
   audio.missileLaunch(fromPos.distanceTo(flight.pos));
   setWarning('هشدار! موشک پدافندی شلیک شد — مانور بده!', false);
@@ -623,7 +627,7 @@ function updateMissiles(dt) {
       }
     }
     m.mesh.position.addScaledVector(m.dir, m.speed * dt);
-    m.mesh.lookAt(m.mesh.position.clone().add(m.dir));
+    m.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), m.dir);
     m.flame.scale.setScalar(0.8 + Math.random() * 0.5);
     m.trailT -= dt;
     if (m.trailT <= 0) { spawnTrailPuff(m); m.trailT = 0.045; }
@@ -722,11 +726,12 @@ function spawnSeaJet() {
   // world-X flyby vector instead of yawing it 90 degrees side-on.
   const fromWest = seaJetCount % 2 === 0;
   seaJetCount++;
-  const altitude = Math.max(82, flight.pos.y + 32 + Math.random() * 16);
-  const lateralOffset = (Math.random() < 0.5 ? -1 : 1) * (20 + Math.random() * 12);
+  const passIndex = seaJetCount - 1;
+  const altitude = Math.max(58, flight.pos.y + 22 + passIndex * 7);
+  const lateralOffset = passIndex === 0 ? -12 : 12;
   const z = flight.pos.z + lateralOffset;
   const direction = fromWest ? 1 : -1;
-  g.position.set(flight.pos.x - direction * 550, altitude, z);
+  g.position.set(flight.pos.x - direction * 430, altitude, z);
   g.rotation.y = fromWest ? 0 : Math.PI;
   scene.add(g);
 
@@ -754,7 +759,7 @@ function spawnSeaJet() {
     mesh: g,
     ownsMesh,
     trailLines,
-    vx: direction * 620,
+    vx: direction * 760,
     direction,
   });
   audio.jetFlyby(g.position.distanceTo(flight.pos));
@@ -764,8 +769,10 @@ function updateSeaJets(dt) {
   if (S.phase === 'fly' && overSea && seaJetCount < 2) {
     seaJetTimer -= dt;
     if (seaJetTimer <= 0) {
+      // Two aircraft cross together at close range, making the flyby visible.
       spawnSeaJet();
-      seaJetTimer = seaJetCount === 1 ? 2.25 : 10;
+      spawnSeaJet();
+      seaJetTimer = 10;
     }
   }
 
@@ -1012,58 +1019,102 @@ function setWarning(text, isInfo) {
 // ---------- radar map ----------
 let sweep = 0;
 function drawRadar() {
-  const c = radarCtx, W = 150, R = 75;
+  const c = radarCtx, W = radarCv.width, R = W / 2;
+  const edge = 10, span = W - edge * 2;
   c.clearRect(0, 0, W, W);
-  // map transform: world x[-2600,2600] z[300,-5200] -> radar square
-  const sc = 130 / 5500;
-  const px = x => R + x * sc;
-  const py = z => R + (z + 2450) * sc;
-  // zones
+
+  // North at the top; the target coast is at the southern/bottom edge.
+  const px = x => edge + ((x + Z.MAP_XHALF) / (Z.MAP_XHALF * 2)) * span;
+  const py = z => edge + ((Z.MAP_ZMAX - z) / (Z.MAP_ZMAX - Z.MAP_ZMIN)) * span;
+  const band = (northZ, southZ, color) => {
+    c.fillStyle = color;
+    c.fillRect(edge, py(northZ), span, py(southZ) - py(northZ));
+  };
+  const dot = (x, z, color, radius = 3) => {
+    c.fillStyle = color;
+    c.beginPath(); c.arc(px(x), py(z), radius, 0, Math.PI * 2); c.fill();
+  };
+
   c.save();
-  c.beginPath(); c.arc(R, R, R - 2, 0, 7); c.clip();
-  c.fillStyle = '#2c2410'; c.fillRect(0, 0, W, W);
-  c.fillStyle = '#3d3216'; c.fillRect(px(-2600), py(300), 2600 * 2 * sc, (300 - -3250) * sc);
-  c.fillStyle = '#454540'; c.fillRect(px(-2600), py(-2650), 2600 * 2 * sc, 600 * sc);
-  c.fillStyle = '#1d3d55'; c.fillRect(px(-2600), py(-3250), 2600 * 2 * sc, 1200 * sc);
-  c.fillStyle = '#3d3216'; c.fillRect(px(-2600), py(-4450), 2600 * 2 * sc, 750 * sc);
-  // grid rings
-  c.strokeStyle = 'rgba(90,220,90,.28)';
-  for (const r of [22, 45, 68]) { c.beginPath(); c.arc(R, R, r, 0, 7); c.stroke(); }
-  // sweep
+  c.beginPath(); c.arc(R, R, R - 2, 0, Math.PI * 2); c.clip();
+  c.fillStyle = '#29251c'; c.fillRect(0, 0, W, W);
+  band(300, -1500, '#54442a');
+  band(-1500, -2650, '#55534d');
+  band(-2650, -3250, '#554936');
+  band(-3250, -4450, '#173d57');
+  band(-4450, -5200, '#64533a');
+
+  c.strokeStyle = 'rgba(105,225,120,.25)';
+  for (const r of [28, 57, 86]) {
+    c.beginPath(); c.arc(R, R, r, 0, Math.PI * 2); c.stroke();
+  }
   sweep += 0.035;
-  c.strokeStyle = 'rgba(120,255,120,.75)';
+  c.strokeStyle = 'rgba(130,255,140,.78)';
   c.beginPath(); c.moveTo(R, R);
-  c.lineTo(R + Math.cos(sweep) * 72, R + Math.sin(sweep) * 72);
+  c.lineTo(R + Math.cos(sweep) * (R - 8), R + Math.sin(sweep) * (R - 8));
   c.stroke();
-  // ship
-  c.fillStyle = '#e8d44a';
-  c.beginPath(); c.arc(px(90), py(-3700), 3, 0, 7); c.fill();
-  // target (red, pulsing)
-  const pulse = 2.5 + Math.sin(performance.now() / 200) * 1.2;
-  c.fillStyle = '#ff4433';
-  c.beginPath(); c.arc(px(Z.RADAR.x), py(Z.RADAR.z), 3.4, 0, 7); c.fill();
-  c.strokeStyle = '#ff4433';
-  c.beginPath(); c.arc(px(Z.RADAR.x), py(Z.RADAR.z), 3.4 + pulse, 0, 7); c.stroke();
-  // C-RAM kill zone ring (<700 m & <80 m => C-RAM shoots)
-  c.strokeStyle = 'rgba(255,90,60,.55)';
-  c.setLineDash([3, 3]);
-  c.beginPath(); c.arc(px(Z.RADAR.x), py(Z.RADAR.z), CRAM_RANGE * sc, 0, 7); c.stroke();
+
+  // Warship and escort vessel.
+  const shipX = colliders.ship?.x ?? 90;
+  const shipZ = colliders.ship?.z ?? -3700;
+  dot(shipX, shipZ, '#ffe16a', 4.2);
+  dot(-160, -3550, '#ffe16a', 2.8);
+
+  // Coastal target beacon and its warning ring.
+  const pulse = 3.2 + Math.sin(performance.now() / 190) * 1.8;
+  dot(Z.RADAR.x, Z.RADAR.z, '#ff493b', 4.1);
+  c.strokeStyle = '#ff493b';
+  c.beginPath(); c.arc(px(Z.RADAR.x), py(Z.RADAR.z), 4.2 + pulse, 0, Math.PI * 2); c.stroke();
+
+  // C-RAM coverage circle.
+  const radius = CRAM_RANGE * span / (Z.MAP_ZMAX - Z.MAP_ZMIN);
+  c.strokeStyle = 'rgba(255,100,75,.58)';
+  c.setLineDash([4, 4]);
+  c.beginPath(); c.arc(px(Z.RADAR.x), py(Z.RADAR.z), radius, 0, Math.PI * 2); c.stroke();
   c.setLineDash([]);
-  // drone arrow (white)
+
+  // Moving missiles: blinking red returns.
+  const blink = Math.sin(performance.now() / 105) > -0.15;
+  for (const missile of missiles) {
+    const p = missile.mesh.position;
+    if (blink) dot(p.x, p.z, '#ff3030', 4.1);
+    c.strokeStyle = 'rgba(255,55,55,.72)';
+    c.beginPath(); c.arc(px(p.x), py(p.z), 6.5, 0, Math.PI * 2); c.stroke();
+  }
+
+  // Moving F-18s and interceptor aircraft.
+  for (const jet of seaJets) {
+    const p = jet.mesh.position;
+    dot(p.x, p.z, '#56e8ff', 3.8);
+    c.strokeStyle = '#56e8ff';
+    c.beginPath(); c.moveTo(px(p.x), py(p.z));
+    c.lineTo(px(p.x + jet.direction * 48), py(p.z)); c.stroke();
+  }
+  if (fighter) {
+    dot(fighter.position.x, fighter.position.z, '#56e8ff', 3.8);
+    c.strokeStyle = 'rgba(86,232,255,.85)';
+    c.beginPath(); c.moveTo(px(fighter.position.x), py(fighter.position.z));
+    c.lineTo(px(fighter.position.x), py(fighter.position.z - 55)); c.stroke();
+  }
+
+  // Player aircraft; at heading zero it points south/down the map.
   const dx = px(flight.pos.x), dy = py(flight.pos.z);
   c.save();
   c.translate(dx, dy);
-  c.rotate(-flight.yaw);
+  c.rotate(flight.yaw);
   c.fillStyle = '#ffffff';
-  c.beginPath(); c.moveTo(0, -6); c.lineTo(4, 5); c.lineTo(0, 2.6); c.lineTo(-4, 5);
+  c.beginPath(); c.moveTo(0, 8); c.lineTo(5, -5); c.lineTo(0, -2.5); c.lineTo(-5, -5);
   c.closePath(); c.fill();
   c.restore();
-  // north label
-  c.fillStyle = 'rgba(140,240,110,.8)'; c.font = '9px monospace';
-  c.fillText('N', R - 3, 11);
+
+  c.fillStyle = 'rgba(175,245,145,.95)';
+  c.font = 'bold 12px monospace'; c.textAlign = 'center';
+  c.fillText('N', R, 13);
+  c.fillText('S', R, W - 5);
   c.restore();
-  c.strokeStyle = 'rgba(90,220,90,.5)';
-  c.beginPath(); c.arc(R, R, R - 2, 0, 7); c.stroke();
+  c.strokeStyle = 'rgba(90,220,90,.58)';
+  c.lineWidth = 2;
+  c.beginPath(); c.arc(R, R, R - 2, 0, Math.PI * 2); c.stroke();
 }
 
 // ---------- destroy / win ----------
@@ -1153,7 +1204,7 @@ $('restartBtn').addEventListener('click', () => location.reload());
 launchBtn.disabled = true;
 launchBtn.addEventListener('click', () => {
   if (!assetsReady) return;
-  audio.init(); audio.resume(); audio.click();
+  audio.init(); audio.resume(); audio.startMusic(); audio.click();
   warmOptionalFlightModels();
   briefingEl.style.display = 'none';
   hudEl.style.display = 'block';
