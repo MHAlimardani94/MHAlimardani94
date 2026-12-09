@@ -250,7 +250,7 @@ let camMode = 0; // 0 chase, 1 nose, 2 operator
 const CAM_NAMES = ['تعقیبی', 'دماغه / HUD', 'اپراتور زمینی'];
 
 const monitorCam = noseCam.clone();
-monitorCam.aspect = rt.width / rt.height;
+monitorCam.aspect = 640 / 360;
 monitorCam.updateProjectionMatrix();
 const monitorHudCanvas = document.createElement('canvas');
 monitorHudCanvas.width = 640;
