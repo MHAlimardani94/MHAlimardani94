@@ -208,72 +208,239 @@ const CAM_NAMES = ['تعقیبی', 'دماغه / HUD', 'اپراتور زمین�
 const opScene = new THREE.Scene();
 const rt = new THREE.WebGLRenderTarget(640, 360);
 {
-  opScene.background = new THREE.Color(0x04070a);
-  const opHemi = new THREE.HemisphereLight(0x9fb4cc, 0x0a0d08, 0.8);
+  opScene.background = new THREE.Color(0x050a10);
+  const opHemi = new THREE.HemisphereLight(0x9fbad1, 0x11180f, 0.82);
   opScene.add(opHemi);
-  const lamp = new THREE.PointLight(0xffd9a0, 1.5, 8);
-  lamp.position.set(0, 2.6, 0.6); opScene.add(lamp);
-  const screenGlow = new THREE.PointLight(0x7ab8ff, 1.6, 9);
-  screenGlow.position.set(0, 2.4, -2.8); opScene.add(screenGlow);
 
-  // dark GCS shelter interior
+  const lamp = new THREE.PointLight(0xffdfb1, 1.15, 8);
+  lamp.position.set(-1.6, 3.35, -1.4);
+  opScene.add(lamp);
+  const screenGlow = new THREE.PointLight(0x67bfff, 1.55, 8);
+  screenGlow.position.set(0, 2.35, -2.8);
+  opScene.add(screenGlow);
+  const ceilingGlow = new THREE.PointLight(0xa6d7ef, 0.85, 7);
+  ceilingGlow.position.set(2.8, 3.8, -2.1);
+  opScene.add(ceilingGlow);
+
+  // Compact, dark operations cabin with visible structural detail.
   const room = new THREE.Mesh(
     new THREE.BoxGeometry(10, 4, 9),
-    new THREE.MeshLambertMaterial({ color: 0x1c231b, side: THREE.BackSide })
+    new THREE.MeshLambertMaterial({ color: 0x202a2d, side: THREE.BackSide })
   );
-  room.position.y = 2; opScene.add(room);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(10, 9), new THREE.MeshLambertMaterial({ color: 0x141a13 }));
-  floor.rotation.x = -Math.PI / 2; floor.position.y = 0.01; opScene.add(floor);
+  room.position.y = 2;
+  opScene.add(room);
 
-  // desk under the Ericsson terminal
-  const deskMat = new THREE.MeshLambertMaterial({ color: 0x2b342a });
-  const desk = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 1.5), deskMat);
-  desk.position.set(0, 1.02, -1.7); opScene.add(desk);
-  for (const dx of [-2.1, 2.1]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.0, 1.4), deskMat);
-    leg.position.set(dx, 0.5, -1.7); opScene.add(leg);
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(10, 9),
+    new THREE.MeshLambertMaterial({ color: 0x11191c })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = 0.01;
+  opScene.add(floor);
+
+  const structureMat = new THREE.MeshLambertMaterial({ color: 0x354247 });
+  const darkTrimMat = new THREE.MeshLambertMaterial({ color: 0x0b1115 });
+  const floorLineMat = new THREE.MeshBasicMaterial({ color: 0x2d6871 });
+  // Rear-wall ribs and lower metal kick plate.
+  for (const x of [-4.65, -2.25, 2.25, 4.65]) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.075, 3.55, 0.09), structureMat);
+    rib.position.set(x, 2, -4.43);
+    opScene.add(rib);
   }
-  // keyboard + mouse
-  const kb = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.045, 0.4), new THREE.MeshLambertMaterial({ color: 0x11150f }));
-  kb.position.set(0, 1.12, -1.0); opScene.add(kb);
-  const mouse = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshLambertMaterial({ color: 0x11150f }));
-  mouse.scale.set(1, 0.7, 1.4); mouse.position.set(0.85, 1.11, -0.95); opScene.add(mouse);
+  const kickPlate = new THREE.Mesh(new THREE.BoxGeometry(9.3, 0.22, 0.08), darkTrimMat);
+  kickPlate.position.set(0, 0.18, -4.42);
+  opScene.add(kickPlate);
+  for (const x of [-4.25, 4.25]) {
+    const guide = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.012, 8.2), floorLineMat);
+    guide.position.set(x, 0.025, -1.8);
+    opScene.add(guide);
+  }
 
-  // big wall monitor with the LIVE drone feed behind the terminal
-  const wallFrame = new THREE.Mesh(new THREE.BoxGeometry(3.7, 2.2, 0.14), new THREE.MeshLambertMaterial({ color: 0x101418 }));
-  wallFrame.position.set(0, 2.62, -4.35); opScene.add(wallFrame);
-  const screenMat = new THREE.MeshBasicMaterial({ map: rt.texture });
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(3.42, 1.95), screenMat);
-  screen.position.set(0, 2.62, -4.26); opScene.add(screen);
-  // REC strip above the wall screen
-  const strip = new THREE.Mesh(new THREE.PlaneGeometry(3.42, 0.14), new THREE.MeshBasicMaterial({ color: 0x12240e }));
-  strip.position.set(0, 3.8, -4.3); opScene.add(strip);
+  // Overhead LED strips, kept subtle so the monitors remain the focal point.
+  const ceilingStripMat = new THREE.MeshBasicMaterial({ color: 0xa9d7e8 });
+  for (const x of [-1.7, 1.7]) {
+    const stripLight = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.035, 0.22), ceilingStripMat);
+    stripLight.position.set(x, 3.94, -2.05);
+    opScene.add(stripLight);
+  }
 
-  // side rack with blinking LEDs
-  const rack = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.4, 0.4), new THREE.MeshLambertMaterial({ color: 0x171d16 }));
-  rack.position.set(3.15, 1.3, -4.3); opScene.add(rack);
+  // Work desk with a proper front fascia rather than a floating slab.
+  const deskMat = new THREE.MeshLambertMaterial({ color: 0x303b3b });
+  const deskTop = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 1.5), deskMat);
+  deskTop.position.set(0, 1.02, -1.7);
+  opScene.add(deskTop);
+  for (const dx of [-2.1, 2.1]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.0, 1.4), darkTrimMat);
+    leg.position.set(dx, 0.5, -1.7);
+    opScene.add(leg);
+  }
+  const fascia = new THREE.Mesh(new THREE.BoxGeometry(3.95, 0.42, 0.12), darkTrimMat);
+  fascia.position.set(0, 0.76, -0.98);
+  opScene.add(fascia);
+  for (const x of [-1.25, 0, 1.25]) {
+    const drawer = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.25, 0.035), structureMat);
+    drawer.position.set(x, 0.78, -0.905);
+    opScene.add(drawer);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.025, 0.025), darkTrimMat);
+    handle.position.set(x, 0.79, -0.878);
+    opScene.add(handle);
+  }
+
+  // Main wall display: the flight-camera feed remains visible as a room overview.
+  const wallFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(3.7, 2.2, 0.14),
+    new THREE.MeshLambertMaterial({ color: 0x10171c })
+  );
+  wallFrame.position.set(0, 2.62, -4.35);
+  opScene.add(wallFrame);
+  const screenMat = new THREE.MeshBasicMaterial({ map: rt.texture, toneMapped: false });
+  const wallScreen = new THREE.Mesh(new THREE.PlaneGeometry(3.42, 1.95), screenMat);
+  wallScreen.position.set(0, 2.62, -4.26);
+  opScene.add(wallScreen);
+
+  // Small instrument displays add context without competing with the live flight feed.
+  function makeOpsPanelTexture(title, variant) {
+    const cv = document.createElement('canvas');
+    cv.width = 512;
+    cv.height = 320;
+    const c = cv.getContext('2d');
+    c.fillStyle = '#07131a';
+    c.fillRect(0, 0, cv.width, cv.height);
+    c.strokeStyle = 'rgba(63,143,156,.22)';
+    c.lineWidth = 1;
+    for (let x = 0; x <= 512; x += 32) {
+      c.beginPath(); c.moveTo(x, 38); c.lineTo(x, 320); c.stroke();
+    }
+    for (let y = 40; y <= 320; y += 28) {
+      c.beginPath(); c.moveTo(0, y); c.lineTo(512, y); c.stroke();
+    }
+    c.fillStyle = '#102630';
+    c.fillRect(0, 0, 512, 38);
+    c.fillStyle = '#8ed8de';
+    c.font = 'bold 19px monospace';
+    c.fillText(title, 18, 25);
+    c.fillStyle = '#67c7a6';
+    c.font = '13px monospace';
+    c.fillText('LINK 01   SECURE   LIVE', 18, 61);
+    if (variant === 0) {
+      c.strokeStyle = '#49d7b0';
+      c.lineWidth = 3;
+      c.beginPath();
+      for (let x = 20; x < 495; x += 5) {
+        const y = 184 + Math.sin(x * 0.035) * 28 + Math.sin(x * 0.011) * 42;
+        if (x === 20) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      c.stroke();
+      c.fillStyle = '#d4e9e9';
+      c.font = '15px monospace';
+      c.fillText('ALT   SPD   HDG', 20, 286);
+      c.fillStyle = '#5fdab0';
+      c.fillText('---   ---   ---', 20, 307);
+    } else {
+      c.strokeStyle = '#39c8bd';
+      c.lineWidth = 2;
+      for (const radius of [42, 82, 122]) {
+        c.beginPath(); c.arc(256, 190, radius, 0, Math.PI * 2); c.stroke();
+      }
+      c.beginPath(); c.moveTo(256, 68); c.lineTo(256, 312); c.moveTo(134, 190); c.lineTo(378, 190); c.stroke();
+      c.strokeStyle = '#e1c66c';
+      c.lineWidth = 3;
+      c.beginPath(); c.moveTo(256, 190); c.lineTo(352, 116); c.stroke();
+      c.fillStyle = '#f2d783';
+      for (const [x, y] of [[303, 138], [198, 236], [332, 245], [230, 118]]) {
+        c.beginPath(); c.arc(x, y, 5, 0, Math.PI * 2); c.fill();
+      }
+    }
+    const texture = new THREE.CanvasTexture(cv);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  }
+
+  for (const panel of [
+    { x: -3.35, title: 'FLIGHT TELEMETRY', variant: 0 },
+    { x: 3.35, title: 'TACTICAL RADAR', variant: 1 },
+  ]) {
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(1.22, 0.94, 0.11),
+      new THREE.MeshLambertMaterial({ color: 0x10171c })
+    );
+    frame.position.set(panel.x, 2.55, -4.34);
+    opScene.add(frame);
+    const display = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.08, 0.78),
+      new THREE.MeshBasicMaterial({ map: makeOpsPanelTexture(panel.title, panel.variant), toneMapped: false })
+    );
+    display.position.set(panel.x, 2.55, -4.27);
+    opScene.add(display);
+  }
+
+  // REC/status strip below the central display.
+  const strip = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.42, 0.14),
+    new THREE.MeshBasicMaterial({ color: 0x10251e })
+  );
+  strip.position.set(0, 1.47, -4.265);
+  opScene.add(strip);
+  const recLed = new THREE.Mesh(
+    new THREE.SphereGeometry(0.055, 10, 8),
+    new THREE.MeshBasicMaterial({ color: 0xff5448 })
+  );
+  recLed.position.set(1.5, 1.47, -4.23);
+  opScene.add(recLed);
+
+  // Equipment rack and status LEDs on the right wall.
+  const rack = new THREE.Mesh(new THREE.BoxGeometry(0.72, 2.45, 0.42), darkTrimMat);
+  rack.position.set(4.35, 1.36, -4.18);
+  opScene.add(rack);
   const leds = [];
-  for (let i = 0; i < 8; i++) {
-    const led = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 4),
-      new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? 0xff5040 : 0x4ae05a }));
-    led.position.set(2.9 + (i % 2) * 0.5, 0.5 + Math.floor(i / 2) * 0.42, -4.05);
-    opScene.add(led); leds.push(led);
+  for (let i = 0; i < 10; i++) {
+    const led = new THREE.Mesh(
+      new THREE.SphereGeometry(0.045, 6, 4),
+      new THREE.MeshBasicMaterial({ color: i % 4 === 0 ? 0xff5040 : 0x4ae0a6 })
+    );
+    led.position.set(4.16 + (i % 2) * 0.38, 0.52 + Math.floor(i / 2) * 0.42, -3.94);
+    opScene.add(led);
+    leds.push(led);
   }
   opScene.userData.leds = leds;
 
-  const opCam = new THREE.PerspectiveCamera(60, rt.width / rt.height, 0.1, 60);
-  opCam.position.set(0, 1.62, 1.5);
-  opCam.lookAt(0, 1.5, -2.4);
+  const opCam = new THREE.PerspectiveCamera(54, rt.width / rt.height, 0.1, 60);
+  opCam.position.set(0, 1.67, 1.35);
+  opCam.lookAt(0, 1.52, -2.42);
   opScene.userData.cam = opCam;
 }
-// the Ericsson military control terminal itself (GLB) sits on the desk
+
+// The Ericsson laptop is centered on the desk and faces the operator.
+// Its actual display surface receives the same live render target as the wall display.
 trackLoad('ترمینال اریکسون', gltfLoader.loadAsync(MODEL_URL.terminal).then(gltf => {
   const term = gltf.scene;
-  normalizeModel(term, 1.5);
-  term.position.set(0, 1.08, -1.85);
-  term.rotation.y = Math.PI;
+  const normalized = normalizeModel(term, 1.4);
+  term.position.set(0, 1.08 + 0.664087 * normalized.scale, -1.7);
+  term.rotation.y = -Math.PI / 2;
+
+  // Screen plane measured from the terminal GLB's display geometry.
+  // Local right/up/normal basis keeps the overlay flush with the slanted panel.
+  const displayRight = new THREE.Vector3(0, 0, -1);
+  const displayUp = new THREE.Vector3(-0.5, Math.sqrt(3) / 2, 0);
+  const displayNormal = new THREE.Vector3(Math.sqrt(3) / 2, 0.5, 0);
+  const displayBasis = new THREE.Matrix4().makeBasis(displayRight, displayUp, displayNormal);
+  const liveDisplay = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.42, 0.84),
+    new THREE.MeshBasicMaterial({
+      map: rt.texture,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+      depthWrite: false,
+    })
+  );
+  liveDisplay.quaternion.setFromRotationMatrix(displayBasis);
+  liveDisplay.position.set(-0.596, 0.076, 0).addScaledVector(displayNormal, 0.018);
+  liveDisplay.renderOrder = 2;
+  term.add(liveDisplay);
+
   opScene.add(term);
   window.__opTerminalLoaded = true;
+  window.__opScreenFeedReady = true;
 })).then(() => { terminalSettled = true; maybeEnableLaunch(); });
 
 // ---------- transient GPU resource cleanup ----------
