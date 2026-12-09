@@ -5,12 +5,11 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/pages.yml'
-      - 'shahed-pages-upload.part*'
       - 'site/**'
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
 
@@ -26,58 +25,15 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: true
+        uses: actions/checkout@v6
 
-      # On the first run, or whenever a new pair of archive parts is uploaded,
-      # extract the static game into /site and commit it. This makes later
-      # text/code updates possible directly through the GitHub connector.
-      - name: Prepare website source
-        shell: bash
-        env:
-          BEFORE_SHA: ${{ github.event.before }}
+      - name: Verify static game files
         run: |
-          set -euo pipefail
-
-          archive_changed=false
-          if [[ -n "${BEFORE_SHA:-}" && "${BEFORE_SHA}" != "0000000000000000000000000000000000000000" ]]; then
-            if git diff --name-only "${BEFORE_SHA}" "${GITHUB_SHA}" | grep -q '^shahed-pages-upload\.part'; then
-              archive_changed=true
-            fi
-          fi
-
-          if [[ ! -f site/index.html || "$archive_changed" == "true" ]]; then
-            shopt -s nullglob
-            parts=(shahed-pages-upload.part*)
-            if [[ ${#parts[@]} -ne 2 ]]; then
-              echo "Expected both shahed-pages-upload.part00 and part01; found ${#parts[@]}."
-              exit 1
-            fi
-
-            cat "${parts[@]}" > /tmp/shahed-pages.zip
-            mkdir -p /tmp/unpacked
-            unzip -q /tmp/shahed-pages.zip -d /tmp/unpacked
-            test -f /tmp/unpacked/shahed-github-pages/index.html
-
-            rm -rf site
-            mkdir -p site
-            cp -a /tmp/unpacked/shahed-github-pages/. site/
-            test -f site/index.html
-
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add site
-            if ! git diff --cached --quiet; then
-              git commit -m "Store extracted Operation Shahed web source"
-              git push origin HEAD:main
-            fi
-          fi
-
           test -f site/index.html
-          rm -rf _site
-          mkdir -p _site
-          cp -a site/. _site/
+          test -f site/game.js
+          test -f site/world.js
+          test -f site/assets/shahed.glb
+          touch site/.nojekyll
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
@@ -85,7 +41,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
-          path: _site
+          path: site
 
       - name: Deploy to GitHub Pages
         id: deployment
