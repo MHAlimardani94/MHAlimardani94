@@ -37,6 +37,9 @@ jobs:
           node --input-type=module --check < site/game.js
           node --input-type=module --check < site/world.js
           node --input-type=module --check < site/audio.js
+          node --input-type=module --check < site/terrain-height.mjs
+          node --input-type=module --check < site/collision.mjs
+          node site/terrain-smoke-test.mjs
           grep -Fq 'window.__opScreenFeedReady = true' site/game.js
           touch site/.nojekyll
 
