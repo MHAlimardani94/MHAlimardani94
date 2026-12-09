@@ -10,8 +10,13 @@ import { resolveFlightInput } from './flight-input.mjs';
 // ---------- renderer / scene ----------
 const canvas = document.getElementById('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-const renderPixelRatio = () => Math.min(window.devicePixelRatio || 1, matchMedia('(max-width: 700px)').matches ? 1.2 : 1.5);
+const renderPixelRatio = () => Math.min(window.devicePixelRatio || 1, 1.85);
 renderer.setPixelRatio(renderPixelRatio());
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.setSize(innerWidth, innerHeight);
 
 const scene = new THREE.Scene();
@@ -103,7 +108,7 @@ function warmOptionalFlightModels() {
   }
   if (!optionalF18Promise && !f18Tpl) {
     optionalF18Promise = gltfLoader.loadAsync(MODEL_URL.f18).then(gltf => {
-      f18Tpl = gltf.scene; normalizeModel(f18Tpl, 16);
+      f18Tpl = gltf.scene; normalizeModel(f18Tpl, 25);
       window.__f18Loaded = true;
     }).catch(error => console.warn('F-18 model failed; using fallback:', error));
   }
@@ -165,10 +170,10 @@ function installPusherPropeller(target) {
   rotor.name = 'Animated rear pusher propeller';
   rotor.position.set(0, 0, 3.02);
 
-  const hubMaterial = new THREE.MeshStandardMaterial({ color: 0x343b40, metalness: 0.58, roughness: 0.42 });
-  const bladeMaterial = new THREE.MeshStandardMaterial({ color: 0x252b30, metalness: 0.22, roughness: 0.62, side: THREE.DoubleSide });
+  const hubMaterial = new THREE.MeshStandardMaterial({ color: 0x8a6d12, metalness: 0.62, roughness: 0.38 });
+  const bladeMaterial = new THREE.MeshStandardMaterial({ color: 0xe0b91f, metalness: 0.32, roughness: 0.48, side: THREE.DoubleSide });
   const blurMaterial = new THREE.MeshBasicMaterial({
-    color: 0x9ca7ad, transparent: true, opacity: 0.13,
+    color: 0xffd93b, transparent: true, opacity: 0.16,
     side: THREE.DoubleSide, depthWrite: false,
   });
 
@@ -201,6 +206,7 @@ function installPusherPropeller(target) {
   cap.position.z = 0.22;
   rotor.add(cap);
 
+  rotor.scale.setScalar(0.5);
   target.add(rotor);
   target.userData.pusherAssembly = rotor;
   return rotor;
@@ -214,17 +220,22 @@ scene.add(drone);
 // ---------- fighter jet (flavor for high-altitude threat) ----------
 function buildFighter() {
   const g = new THREE.Group();
-  const m = new THREE.MeshLambertMaterial({ color: 0x9aa4ad });
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.1, 12, 8), m);
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xaab4bd, metalness: 0.58, roughness: 0.42 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x4c5861, metalness: 0.48, roughness: 0.5 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 1.05, 16, 10), bodyMat);
   body.rotation.x = Math.PI / 2; g.add(body);
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(14, 0.25, 3.4), m);
-  wing.position.z = 1; g.add(wing);
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(5, 0.2, 2), m);
-  tail.position.z = 5; g.add(tail);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.82, 3.4, 10), bodyMat);
+  nose.rotation.x = -Math.PI / 2; nose.position.z = -9.7; g.add(nose);
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(18, 0.32, 4.2), bodyMat);
+  wing.position.z = 1.2; g.add(wing);
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.25, 3), bodyMat);
+  tail.position.z = 6.7; g.add(tail);
   for (const s of [-1, 1]) {
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.2, 2.4), m);
-    fin.position.set(s * 1.8, 1.1, 4.6); g.add(fin);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.26, 2.8, 3.0), darkMat);
+    fin.position.set(s * 2.1, 1.35, 6.3); g.add(fin);
   }
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 8), new THREE.MeshStandardMaterial({ color: 0x304654, metalness: 0.32, roughness: 0.22 }));
+  canopy.scale.set(0.82, 0.55, 2.3); canopy.position.set(0, 0.72, -2.2); g.add(canopy);
   return g;
 }
 
@@ -702,16 +713,16 @@ function updateFighter(dt) {
 
 // ---------- F-18 flyovers over the sea (cross above the drone) ----------
 const seaJets = [];
-let seaJetTimer = 3.5;
+let seaJetTimer = 1.2;
 function spawnSeaJet() {
   const ownsMesh = !f18Tpl;
   const g = f18Tpl ? f18Tpl.clone(true) : buildFighter();
-  const fromWest = Math.random() < 0.5;
-  const altitude = Math.max(95, flight.pos.y + 55 + Math.random() * 28);
-  const lateralOffset = (Math.random() < 0.5 ? -1 : 1) * (105 + Math.random() * 75);
+  const fromWest = seaJets.length % 2 === 0;
+  const altitude = Math.max(82, flight.pos.y + 34 + Math.random() * 18);
+  const lateralOffset = (Math.random() < 0.5 ? -1 : 1) * (38 + Math.random() * 20);
   const z = flight.pos.z + lateralOffset;
   const direction = fromWest ? 1 : -1;
-  g.position.set(flight.pos.x - direction * 900, altitude, z);
+  g.position.set(flight.pos.x - direction * 620, altitude, z);
   g.rotation.y = fromWest ? -Math.PI / 2 : Math.PI / 2;
   scene.add(g);
 
@@ -739,7 +750,7 @@ function spawnSeaJet() {
     mesh: g,
     ownsMesh,
     trailLines,
-    vx: direction * 430,
+    vx: direction * 820,
     direction,
   });
   audio.jetFlyby(g.position.distanceTo(flight.pos));
@@ -748,7 +759,10 @@ function updateSeaJets(dt) {
   const overSea = flight.pos.z < Z.SEA_START + 150 && flight.pos.z > Z.SEA_END - 250;
   if (S.phase === 'fly' && overSea && seaJets.length < 2) {
     seaJetTimer -= dt;
-    if (seaJetTimer <= 0) { spawnSeaJet(); seaJetTimer = 8 + Math.random() * 7; }
+    if (seaJetTimer <= 0) {
+      spawnSeaJet();
+      seaJetTimer = seaJets.length === 1 ? 2.25 : 10 + Math.random() * 4;
+    }
   }
 
   for (let i = seaJets.length - 1; i >= 0; i--) {
@@ -759,10 +773,10 @@ function updateSeaJets(dt) {
     for (const line of jet.trailLines) {
       const side = line.userData.engineSide * 1.15;
       const p = line.geometry.attributes.position.array;
-      p[0] = jet.mesh.position.x - jet.direction * 1180;
+      p[0] = jet.mesh.position.x - jet.direction * 1420;
       p[1] = jet.mesh.position.y + 0.8;
       p[2] = jet.mesh.position.z + side;
-      p[3] = jet.mesh.position.x - jet.direction * 18;
+      p[3] = jet.mesh.position.x - jet.direction * 22;
       p[4] = jet.mesh.position.y + 0.8;
       p[5] = jet.mesh.position.z + side;
       line.geometry.attributes.position.needsUpdate = true;
@@ -1120,6 +1134,7 @@ function destroyDrone(causeTitle, causeText, win = false) {
 }
 function showResults(win, causeTitle, causeText) {
   S.phase = 'done';
+  audio.stopMusic();
   resultsEl.style.display = 'flex';
   resultsEl.className = win ? 'win' : 'lose';
   $('resTitle').textContent = win ? '✓ مأموریت با موفقیت انجام شد' : '✗ مأموریت شکست خورد';
@@ -1135,7 +1150,6 @@ launchBtn.disabled = true;
 launchBtn.addEventListener('click', () => {
   if (!assetsReady) return;
   audio.init(); audio.resume(); audio.click();
-  audio.stopMusic();
   warmOptionalFlightModels();
   briefingEl.style.display = 'none';
   hudEl.style.display = 'block';
