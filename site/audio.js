@@ -201,33 +201,36 @@ export class AudioSystem {
     o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.14);
   }
 
-  // ---------- briefing soundtrack (user-supplied audio) ----------
+  // ---------- user-supplied mission soundtrack ----------
   startMusic() {
-    if (!this.enabled || this.musicOn) return;
+    // The sound file is played by an HTMLAudioElement so it does not depend on
+    // the WebAudio engine graph. It starts only in the user's pointer gesture.
+    if (this.musicOn) {
+      if (this.musicElement && this.musicElement.paused) {
+        this.musicElement.play().catch(error => console.warn('Mission soundtrack resume failed:', error));
+      }
+      return;
+    }
     this.musicOn = true;
-    // Keep the original source quality on desktop. Touch/narrow devices receive
-    // the lighter 128 kbps stereo encode; both remain standard browser MP3.
-    const mobilePlayback = typeof window.matchMedia === 'function'
-      && window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
-    const musicPath = mobilePlayback
-      ? './assets/mission-theme-mobile.mp3'
-      : './assets/mission-theme.mp3';
+    const musicPath = './assets/mission-theme.mp3?v=20261209-pc';
     const music = new Audio(musicPath);
     music.preload = 'auto';
     music.loop = true;
-    music.volume = 0.62;
+    music.volume = 0.72;
     music.playsInline = true;
+    music.autoplay = false;
     this.musicElement = music;
+
     music.addEventListener('error', () => {
-      console.warn('Mission soundtrack file is missing or could not be decoded:', musicPath);
+      this.musicOn = false;
+      console.error('Mission soundtrack failed to load:', musicPath, music.error?.code);
     }, { once: true });
 
     const playRequest = music.play();
     if (playRequest && typeof playRequest.catch === 'function') {
       playRequest.catch(error => {
         this.musicOn = false;
-        this.musicElement = null;
-        console.warn('Mission soundtrack could not start:', error);
+        console.warn('Mission soundtrack playback was blocked:', error);
       });
     }
   }
