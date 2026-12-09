@@ -80,12 +80,12 @@ export function terrainHeightAt(x, z) {
   const leftCrest = -315 + leftWarp;
   const rightCrest = 325 + rightWarp;
 
-  const ridgeLeft = Math.exp(-Math.pow((x - leftCrest) / 154, 2.15));
-  const ridgeRight = Math.exp(-Math.pow((x - rightCrest) / 166, 2.1));
-  const shoulderLeft = Math.exp(-Math.pow((x - (leftCrest - 220)) / 135, 2.0));
-  const shoulderRight = Math.exp(-Math.pow((x - (rightCrest + 235)) / 145, 2.0));
-  const outerSpurLeft = Math.exp(-Math.pow((x - (leftCrest - 465)) / 185, 2.0));
-  const outerSpurRight = Math.exp(-Math.pow((x - (rightCrest + 470)) / 195, 2.0));
+  const ridgeLeft = Math.exp(-Math.pow(Math.abs((x - leftCrest) / 154), 2.15));
+  const ridgeRight = Math.exp(-Math.pow(Math.abs((x - rightCrest) / 166), 2.1));
+  const shoulderLeft = Math.exp(-Math.pow(Math.abs((x - (leftCrest - 220)) / 135), 2.0));
+  const shoulderRight = Math.exp(-Math.pow(Math.abs((x - (rightCrest + 235)) / 145), 2.0));
+  const outerSpurLeft = Math.exp(-Math.pow(Math.abs((x - (leftCrest - 465)) / 185), 2.0));
+  const outerSpurRight = Math.exp(-Math.pow(Math.abs((x - (rightCrest + 470)) / 195), 2.0));
 
   const mountainMacro = fbm(x * 0.0031 + 36, z * 0.0046 - 17, 5);
   const mountainDetail = fbm(x * 0.012 + 5, z * 0.014 - 8, 4);
