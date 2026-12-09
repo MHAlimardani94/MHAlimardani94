@@ -1,5 +1,6 @@
 // Lightweight collision queries shared by runtime and automated tests.
 // A uniform spatial hash avoids testing every tree/building every animation frame.
+import { terrainHeightAt } from './terrain-height.mjs';
 const DRONE_RADIUS = 3.5;
 const DRONE_HEIGHT = 2.2;
 
@@ -59,7 +60,8 @@ export function mountainHeightAt(mountain, x, z) {
 export function checkCollision(pos, colliders, overSea = false) {
   if (!pos || !colliders) return { hit: false, type: null };
 
-  if (pos.y < DRONE_HEIGHT) {
+  const groundY = overSea ? 0.4 : terrainHeightAt(pos.x, pos.z);
+  if (pos.y < groundY + DRONE_HEIGHT) {
     return { hit: true, type: overSea ? 'water' : 'ground' };
   }
 
@@ -69,8 +71,9 @@ export function checkCollision(pos, colliders, overSea = false) {
     const distance = Math.hypot(dx, dz);
     if (distance > m.r + DRONE_RADIUS) continue;
     const effectiveDistance = Math.max(0, distance - DRONE_RADIUS);
-    const height = m.h * Math.max(0, 1 - effectiveDistance / m.r);
-    if (height > 0 && pos.y < height + DRONE_HEIGHT) return { hit: true, type: 'mountain' };
+    const baseY = Number.isFinite(m.baseY) ? m.baseY : terrainHeightAt(m.x, m.z);
+    const height = baseY + m.h * Math.max(0, 1 - effectiveDistance / m.r);
+    if (height > baseY && pos.y < height + DRONE_HEIGHT) return { hit: true, type: 'mountain' };
   }
 
   for (const b of nearby(colliders.buildings, colliders.indices?.buildings, pos.x, pos.z)) {
