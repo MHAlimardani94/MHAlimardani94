@@ -69,6 +69,7 @@ const allLoads = Promise.all([
     disposeTree(drone);
     drone.clear();
     drone.add(model);
+    installPusherPropeller(drone);
     shahedLoaded = true;
     window.__droneLoaded = true;
   })),
