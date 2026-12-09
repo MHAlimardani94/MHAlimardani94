@@ -205,12 +205,22 @@ export class AudioSystem {
   startMusic() {
     if (!this.enabled || this.musicOn) return;
     this.musicOn = true;
-    const music = new Audio('./assets/mission-theme.mp3');
+    // Keep the original source quality on desktop. Touch/narrow devices receive
+    // the lighter 128 kbps stereo encode; both remain standard browser MP3.
+    const mobilePlayback = typeof window.matchMedia === 'function'
+      && window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
+    const musicPath = mobilePlayback
+      ? './assets/mission-theme-mobile.mp3'
+      : './assets/mission-theme-desktop.mp3';
+    const music = new Audio(musicPath);
     music.preload = 'auto';
     music.loop = true;
     music.volume = 0.62;
     music.playsInline = true;
     this.musicElement = music;
+    music.addEventListener('error', () => {
+      console.warn('Mission soundtrack file is missing or could not be decoded:', musicPath);
+    }, { once: true });
 
     const playRequest = music.play();
     if (playRequest && typeof playRequest.catch === 'function') {
