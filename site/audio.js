@@ -3,6 +3,8 @@ export class AudioSystem {
   constructor() {
     this.ctx = null;
     this.enabled = false;
+    this.musicOn = false;
+    this.musicElement = null;
   }
 
   init() {
@@ -199,113 +201,34 @@ export class AudioSystem {
     o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.14);
   }
 
-  // ---------- briefing rock/metal music (procedural) ----------
+  // ---------- briefing soundtrack (user-supplied audio) ----------
   startMusic() {
     if (!this.enabled || this.musicOn) return;
-    const c = this.ctx;
     this.musicOn = true;
-    this.musicGain = c.createGain();
-    this.musicGain.gain.value = 0.5;
-    this.musicGain.connect(this.master);
-    // distortion stage for guitars
-    const shaper = c.createWaveShaper();
-    const curve = new Float32Array(256);
-    for (let i = 0; i < 256; i++) {
-      const x = (i / 128) - 1;
-      curve[i] = Math.tanh(x * 6);
+    const music = new Audio('./assets/mission-theme.mp3');
+    music.preload = 'auto';
+    music.loop = true;
+    music.volume = 0.62;
+    music.playsInline = true;
+    this.musicElement = music;
+
+    const playRequest = music.play();
+    if (playRequest && typeof playRequest.catch === 'function') {
+      playRequest.catch(error => {
+        this.musicOn = false;
+        this.musicElement = null;
+        console.warn('Mission soundtrack could not start:', error);
+      });
     }
-    shaper.curve = curve;
-    const shGain = c.createGain(); shGain.gain.value = 0.28;
-    const shFilt = c.createBiquadFilter(); shFilt.type = 'lowpass'; shFilt.frequency.value = 3200;
-    shaper.connect(shFilt); shFilt.connect(shGain); shGain.connect(this.musicGain);
-    this.shaper = shaper;
-    const bpm = 150, beat = 60 / bpm;
-    this.beat = beat;
-    this.musicNext = c.currentTime + 0.08;
-    this.musicStep = 0;
-    this.musicTimer = setInterval(() => this.scheduleMusic(), 80);
-  }
-
-  scheduleMusic() {
-    if (!this.musicOn) return;
-    const c = this.ctx;
-    const eighth = this.beat / 2;
-    while (this.musicNext < c.currentTime + 0.22) {
-      const t = this.musicNext;
-      const s = this.musicStep % 16;
-      // drums
-      if (s % 4 === 0) this.kick(t);
-      if (s === 4 || s === 12) this.snare(t);
-      if (s % 2 === 0) this.hat(t, s % 4 === 2 ? 0.05 : 0.03);
-      // guitar riff (semitones from E2), two bars of 8ths
-      const RIFF = [0, 0, 12, 0, 3, 3, 12, 5, 0, 0, 12, 0, 7, 5, 3, 2];
-      const semi = RIFF[s];
-      const f = 82.41 * Math.pow(2, semi / 12);
-      this.powerChord(t, f, eighth * 0.9);
-      this.musicNext += eighth;
-      this.musicStep++;
-    }
-  }
-
-  powerChord(t, f, dur) {
-    const c = this.ctx;
-    for (const mul of [1, 1.5]) {
-      const o = c.createOscillator(); o.type = 'sawtooth';
-      o.frequency.setValueAtTime(f * mul, t);
-      const g = c.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(mul === 1 ? 0.22 : 0.13, t + 0.012);
-      g.gain.setValueAtTime(g.gain.value, t + dur * 0.7);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g); g.connect(this.shaper);
-      o.start(t); o.stop(t + dur + 0.05);
-    }
-  }
-
-  kick(t) {
-    const c = this.ctx;
-    const o = c.createOscillator(); o.type = 'sine';
-    o.frequency.setValueAtTime(130, t);
-    o.frequency.exponentialRampToValueAtTime(42, t + 0.11);
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.5, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
-    o.connect(g); g.connect(this.musicGain);
-    o.start(t); o.stop(t + 0.16);
-  }
-
-  snare(t) {
-    const c = this.ctx;
-    const src = c.createBufferSource(); src.buffer = this.noiseBuf;
-    const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1400;
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.3, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
-    src.connect(f); f.connect(g); g.connect(this.musicGain);
-    src.start(t); src.stop(t + 0.15);
-  }
-
-  hat(t, amp) {
-    const c = this.ctx;
-    const src = c.createBufferSource(); src.buffer = this.noiseBuf;
-    const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7000;
-    const g = c.createGain();
-    g.gain.setValueAtTime(amp, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
-    src.connect(f); f.connect(g); g.connect(this.musicGain);
-    src.start(t); src.stop(t + 0.06);
   }
 
   stopMusic() {
-    if (!this.musicOn) return;
     this.musicOn = false;
-    clearInterval(this.musicTimer);
-    if (this.musicGain) {
-      const t = this.ctx.currentTime;
-      this.musicGain.gain.setTargetAtTime(0, t, 0.25);
-      const mg = this.musicGain;
-      setTimeout(() => mg.disconnect(), 1500);
-      this.musicGain = null;
-    }
+    if (!this.musicElement) return;
+    this.musicElement.pause();
+    try { this.musicElement.currentTime = 0; } catch {}
+    this.musicElement.src = '';
+    this.musicElement.load();
+    this.musicElement = null;
   }
 }
