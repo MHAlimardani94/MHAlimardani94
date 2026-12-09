@@ -115,7 +115,6 @@ function createPalmTreeTemplate() {
   const trunk = new THREE.Mesh(trunkGeometry, new THREE.MeshStandardMaterial({
     map: barkTexture, color: 0xffffff, roughness: 0.96, metalness: 0,
   }));
-  trunk.position.y = 4.7;
   trunk.castShadow = true;
   trunk.receiveShadow = true;
   tree.add(trunk);
@@ -510,13 +509,25 @@ export function buildWorld(scene) {
 
   const hemi = new THREE.HemisphereLight(0xbfd8f2, 0x8a7a55, 0.95);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff2d9, 1.6);
-  sun.position.set(-600, 900, -400);
+  const sun = new THREE.DirectionalLight(0xfff2d9, 2.0);
+  sun.position.set(-720, 1280, -520);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 5600;
+  sun.shadow.camera.left = -2700;
+  sun.shadow.camera.right = 2700;
+  sun.shadow.camera.top = 2800;
+  sun.shadow.camera.bottom = -2800;
+  sun.shadow.bias = -0.00012;
+  sun.shadow.normalBias = 0.035;
+  sun.shadow.radius = 3;
   scene.add(sun);
 
   // ---------------- continuous procedural mission terrain ----------------
   const ground = createMissionTerrain();
   world.add(ground);
+  ground.receiveShadow = true;
   addTerrainStones(world);
   addMountainOutcrops(world);
 
@@ -548,7 +559,7 @@ export function buildWorld(scene) {
   // sea
   const sea = new THREE.Mesh(
     new THREE.PlaneGeometry(Z.MAP_XHALF * 2, Math.abs(Z.SEA_END - Z.SEA_START)),
-    new THREE.MeshLambertMaterial({ color: 0x1d5e8f })
+    new THREE.MeshStandardMaterial({ color: 0x1d5e8f, roughness: 0.24, metalness: 0.16 })
   );
   sea.rotation.x = -Math.PI / 2;
   sea.position.set(0, 0.4, (Z.SEA_START + Z.SEA_END) / 2);
@@ -925,6 +936,12 @@ export async function enhanceWorld(world, colliders, launcher) {
       const c = b2.getCenter(new THREE.Vector3());
       const baseY = terrainHeightAt(x, z) + yBase;
       m.position.set(x - c.x, baseY - b2.min.y, z - c.z);
+      m.traverse(object => {
+        if (object.isMesh) {
+          object.castShadow = true;
+          object.receiveShadow = true;
+        }
+      });
       world.add(m);
       if (colliderR) {
         const hw = Math.max((b2.max.x - b2.min.x) / 2, colliderR);
@@ -1046,6 +1063,12 @@ export async function enhanceWorld(world, colliders, launcher) {
     model.position.set(-center.x, -bounds.min.y, -center.z);
     ship.clear();
     ship.add(model);
+    model.traverse(object => {
+      if (object.isMesh) {
+        object.castShadow = true;
+        object.receiveShadow = true;
+      }
+    });
     ship.position.y = 0.4;
     ship.updateMatrixWorld(true);
     bounds = new THREE.Box3().setFromObject(ship);
@@ -1068,6 +1091,12 @@ export async function enhanceWorld(world, colliders, launcher) {
       escort.position.set(-escortCenter.x, -escortBounds.min.y, -escortCenter.z);
       boat.clear();
       boat.add(escort);
+      escort.traverse(object => {
+        if (object.isMesh) {
+          object.castShadow = true;
+          object.receiveShadow = true;
+        }
+      });
       boat.position.y = 0.4;
     }
     window.__shipLoaded = true;
@@ -1085,6 +1114,12 @@ export async function enhanceWorld(world, colliders, launcher) {
     model.position.set(-center.x, -localBounds.min.y, -center.z);
     radar.clear();
     radar.add(model);
+    model.traverse(object => {
+      if (object.isMesh) {
+        object.castShadow = true;
+        object.receiveShadow = true;
+      }
+    });
     radar.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(radar);
     const dimensions = bounds.getSize(new THREE.Vector3());
