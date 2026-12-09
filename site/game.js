@@ -382,6 +382,15 @@ const rt = new THREE.WebGLRenderTarget(640, 360);
     opScene.add(handle);
   }
 
+  // Keyboard and mouse sit in front of the laptop, leaving its enlarged screen clear.
+  const keyboard = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.045, 0.38), darkTrimMat);
+  keyboard.position.set(0, 1.12, -0.36);
+  opScene.add(keyboard);
+  const mouse = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), darkTrimMat);
+  mouse.scale.set(1, 0.68, 1.35);
+  mouse.position.set(0.88, 1.11, -0.34);
+  opScene.add(mouse);
+
   // The wall is intentionally left clear: the live feed belongs on the Ericsson terminal.
 
   // Equipment rack and status LEDs on the right wall.
