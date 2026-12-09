@@ -311,7 +311,7 @@ const rt = new THREE.WebGLRenderTarget(640, 360);
   lamp.position.set(-1.6, 3.35, -1.4);
   opScene.add(lamp);
   const screenGlow = new THREE.PointLight(0x67bfff, 1.55, 8);
-  screenGlow.position.set(0, 2.35, -2.8);
+  screenGlow.position.set(0, 1.95, -0.72);
   opScene.add(screenGlow);
   const ceilingGlow = new THREE.PointLight(0xa6d7ef, 0.85, 7);
   ceilingGlow.position.set(2.8, 3.8, -2.1);
