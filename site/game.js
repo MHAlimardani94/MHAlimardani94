@@ -694,11 +694,41 @@ function spawnSeaJet() {
   const ownsMesh = !f18Tpl;
   const g = f18Tpl ? f18Tpl.clone(true) : buildFighter();
   const fromWest = Math.random() < 0.5;
-  const y = Math.max(220, flight.pos.y + 120 + Math.random() * 80);
-  g.position.set(fromWest ? -2300 : 2300, y, flight.pos.z - 120 - Math.random() * 350);
+  const altitude = Math.max(95, flight.pos.y + 55 + Math.random() * 28);
+  const lateralOffset = (Math.random() < 0.5 ? -1 : 1) * (105 + Math.random() * 75);
+  const z = flight.pos.z + lateralOffset;
+  const direction = fromWest ? 1 : -1;
+  g.position.set(flight.pos.x - direction * 900, altitude, z);
   g.rotation.y = fromWest ? -Math.PI / 2 : Math.PI / 2;
   scene.add(g);
-  seaJets.push({ mesh: g, ownsMesh, trail: [], trailT: 0, vx: (fromWest ? 1 : -1) * 300 });
+
+  // Two persistent, narrow contrails extend straight behind the engines.
+  const trailLines = [];
+  for (const engineSide of [-1, 1]) {
+    const positions = new Float32Array(6);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const material = new THREE.LineBasicMaterial({
+      color: 0xf3f7fa,
+      transparent: true,
+      opacity: 0.74,
+      depthWrite: false,
+    });
+    const line = new THREE.Line(geometry, material);
+    line.frustumCulled = false;
+    line.renderOrder = 5;
+    line.userData.engineSide = engineSide;
+    scene.add(line);
+    trailLines.push(line);
+  }
+
+  seaJets.push({
+    mesh: g,
+    ownsMesh,
+    trailLines,
+    vx: direction * 430,
+    direction,
+  });
   audio.jetFlyby(g.position.distanceTo(flight.pos));
 }
 function updateSeaJets(dt) {
@@ -707,33 +737,31 @@ function updateSeaJets(dt) {
     seaJetTimer -= dt;
     if (seaJetTimer <= 0) { spawnSeaJet(); seaJetTimer = 8 + Math.random() * 7; }
   }
+
   for (let i = seaJets.length - 1; i >= 0; i--) {
-    const j = seaJets[i];
-    j.mesh.position.x += j.vx * dt;
-    j.mesh.rotation.z = Math.sin(performance.now() / 900 + i) * 0.07;
-    // white contrail
-    j.trailT -= dt;
-    if (j.trailT <= 0) {
-      j.trailT = 0.06;
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(1.6, 5, 4),
-        new THREE.MeshBasicMaterial({ color: 0xe8eef2, transparent: true, opacity: 0.4, depthWrite: false }));
-      puff.position.copy(j.mesh.position);
-      puff.position.y -= 1.5;
-      scene.add(puff);
-      j.trail.push({ mesh: puff, life: 2.2 });
+    const jet = seaJets[i];
+    jet.mesh.position.x += jet.vx * dt;
+    jet.mesh.rotation.z = Math.sin(performance.now() / 900 + i) * 0.025;
+
+    for (const line of jet.trailLines) {
+      const side = line.userData.engineSide * 1.15;
+      const p = line.geometry.attributes.position.array;
+      p[0] = jet.mesh.position.x - jet.direction * 1180;
+      p[1] = jet.mesh.position.y + 0.8;
+      p[2] = jet.mesh.position.z + side;
+      p[3] = jet.mesh.position.x - jet.direction * 18;
+      p[4] = jet.mesh.position.y + 0.8;
+      p[5] = jet.mesh.position.z + side;
+      line.geometry.attributes.position.needsUpdate = true;
     }
-    for (let k = j.trail.length - 1; k >= 0; k--) {
-      const p = j.trail[k];
-      p.life -= dt;
-      p.mesh.material.opacity = Math.max(0, p.life * 0.18);
-      p.mesh.scale.addScalar(dt * 1.6);
-      if (p.life <= 0) { scene.remove(p.mesh); disposeTree(p.mesh); j.trail.splice(k, 1); }
-    }
-    if (Math.abs(j.mesh.position.x) > 2500) {
-      scene.remove(j.mesh);
-      if (j.ownsMesh) disposeTree(j.mesh);
-      j.trail.forEach(p => { scene.remove(p.mesh); disposeTree(p.mesh); });
-      j.trail.length = 0;
+
+    if (Math.abs(jet.mesh.position.x - flight.pos.x) > 1550) {
+      scene.remove(jet.mesh);
+      if (jet.ownsMesh) disposeTree(jet.mesh);
+      for (const line of jet.trailLines) {
+        scene.remove(line);
+        disposeTree(line);
+      }
       seaJets.splice(i, 1);
     }
   }
@@ -1071,7 +1099,7 @@ function destroyDrone(causeTitle, causeText, win = false) {
   if (fighter) { scene.remove(fighter); if (fighterOwnsMesh) disposeTree(fighter); fighter = null; fighterOwnsMesh = false; }
   for (let i = seaJets.length - 1; i >= 0; i--) {
     const jet = seaJets[i];
-    jet.trail.forEach(p => { scene.remove(p.mesh); disposeTree(p.mesh); });
+    for (const line of jet.trailLines) { scene.remove(line); disposeTree(line); }
     scene.remove(jet.mesh); if (jet.ownsMesh) disposeTree(jet.mesh); seaJets.splice(i, 1);
   }
   setWarning(win ? 'برخورد موفق با هدف!' : 'پهپاد نابود شد!', win);
