@@ -748,7 +748,7 @@ export function buildWorld(scene) {
   // city street trees (real palm model gets swapped in by enhanceWorld)
   for (let i = 0; i < 46; i++) {
     const sx = (Math.random() < 0.5 ? -1 : 1) * (180 + Math.random() * 330);
-    const sz = Z.CITY_START - 80 - Math.random() * (Z.CITY_END - Z.CITY_START - 160);
+    const sz = Z.CITY_START - 80 - Math.random() * (Z.CITY_START - Z.CITY_END - 160);
     addPalm(sx, sz, 0.8);
   }
 
