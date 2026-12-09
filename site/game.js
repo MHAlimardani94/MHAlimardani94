@@ -206,7 +206,8 @@ function installPusherPropeller(target) {
   return rotor;
 }
 
-const drone = buildDrone();\ninstallPusherPropeller(drone);
+const drone = buildDrone();
+installPusherPropeller(drone);
 drone.rotation.order = 'YXZ';
 scene.add(drone);
 
