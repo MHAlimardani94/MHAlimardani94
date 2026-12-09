@@ -113,7 +113,7 @@
   #camBtn:active { background:rgba(60,120,50,.5); }
 
   /* persistent Ace-Combat-style center altitude readout */
-  #centerFlightMarker { position:absolute; left:50%; top:50%; transform:translateY(-50%);
+  #centerFlightMarker { position:absolute; left:calc(50% - 12px); top:50%; transform:translateY(-50%);
     display:flex; align-items:center; gap:9px; direction:ltr; z-index:13; pointer-events:none;
     color:#a2ff8a; font-family:Consolas,'Courier New',monospace; text-shadow:0 0 7px rgba(0,0,0,.95), 0 0 8px rgba(80,255,90,.35); }
   #centerReticle { position:relative; width:24px; height:24px; flex:0 0 24px;
@@ -130,6 +130,7 @@
 
   /* nose HUD */
   #noseHud { position:absolute; inset:0; display:none; }
+  #noseHud #crosshair { display:none; }
   #crosshair { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:64px; height:64px; }
   #crosshair:before,#crosshair:after { content:''; position:absolute; background:rgba(140,255,120,.9); box-shadow:0 0 6px rgba(80,255,60,.8); }
   #crosshair:before { left:50%; top:0; width:2px; height:100%; transform:translateX(-50%); }
