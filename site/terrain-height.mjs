@@ -109,7 +109,20 @@ export function terrainHeightAt(x, z) {
   const coastDetail = fbm(x * 0.014, z * 0.016, 2);
   const coastRaw = 2.2 + coastNoise * 2.1 + coastDetail * 0.55;
   const targetPlateau = 1 - smoothstep(185, 360, Math.hypot(x - 30, z + 4850));
-  const coastHeight = coastBlend * lerp(Math.max(0.7, coastRaw), 1.6, targetPlateau);
+  const coastBase = lerp(Math.max(0.7, coastRaw), 1.6, targetPlateau);
+
+  // The two distant radar outposts sit on broad natural coastal hills, not
+  // separate cylinder meshes. Their slopes therefore blend into the same
+  // terrain grid and use the exact same height for collision.
+  const westOutpostHill = 58 * Math.exp(
+    -Math.pow(Math.abs((x + 1750) / 205), 2.15)
+    -Math.pow(Math.abs((z + 4780) / 250), 2.0)
+  );
+  const eastOutpostHill = 48 * Math.exp(
+    -Math.pow(Math.abs((x - 2100) / 185), 2.1)
+    -Math.pow(Math.abs((z + 5050) / 225), 2.0)
+  );
+  const coastHeight = coastBlend * (coastBase + westOutpostHill + eastOutpostHill);
 
   return Math.max(0, desertHeight + mountainHeight + coastHeight);
 }
