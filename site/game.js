@@ -268,7 +268,9 @@ const monitorHudMaterial = new THREE.MeshBasicMaterial({
 const monitorHudPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.65, 1.49), monitorHudMaterial);
 monitorHudPlane.position.set(0, 0, -0.98);
 monitorHudPlane.renderOrder = 999;
+monitorHudPlane.visible = false;
 monitorCam.add(monitorHudPlane);
+scene.add(monitorCam);
 let lastMonitorAltitude = -1;
 function updateMonitorAltitude(altitude) {
   if (altitude === lastMonitorAltitude) return;
@@ -1263,9 +1265,11 @@ function animate() {
     monitorCam.position.copy(noseCam.position);
     monitorCam.quaternion.copy(noseCam.quaternion);
     monitorCam.updateMatrixWorld(true);
+    monitorHudPlane.visible = true;
     renderer.setRenderTarget(rt);
     renderer.render(scene, monitorCam);
     renderer.setRenderTarget(null);
+    monitorHudPlane.visible = false;
     renderer.render(opScene, opScene.userData.cam);
     // blink LEDs
     const leds = opScene.userData.leds;
