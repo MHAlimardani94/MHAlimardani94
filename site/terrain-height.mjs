@@ -66,16 +66,42 @@ export function terrainHeightAt(x, z) {
   const launchPad = 1 - smoothstep(48, 155, Math.hypot(x, z));
   const desertHeight = Math.max(0, desertRaw * desertFade * (1 - launchPad));
 
-  // Broken foothills around a low, flyable central mountain pass. Existing
-  // authored rock peaks are placed on top of this continuous relief.
-  const mountainBlend = smoothstep(-2650, -3250, z);
-  const sideRise = smoothstep(105, 520, Math.abs(x));
-  const mountainNoise = fbm(x * 0.0032 + 35, z * 0.0045, 5);
-  const ridgeNoise = Math.abs(fbm(x * 0.0058 - 7, z * 0.0062 + 21, 4));
-  const mountainHeight = mountainBlend * (
-    1.2 + sideRise * (11 + 13 * (ridgeNoise + 0.35) + 8 * Math.max(0, mountainNoise))
-  );
+  // Continuous mountain chain with two irregular ridgelines and a broad
+  // central flight corridor. This is part of the terrain field itself: no
+  // separate square-edged ridge meshes touch the ground.
+  const entryBlend = smoothstep(-2650, -2800, z);
+  const exitBlend = 1 - smoothstep(-3070, -3250, z);
+  const mountainBlend = entryBlend * exitBlend;
 
+  const leftWarp = fbm(z * 0.0042 + 11, z * 0.0017 - 7, 3) * 92
+    + Math.sin(z * 0.014 + 0.8) * 24;
+  const rightWarp = fbm(z * 0.0046 - 19, z * 0.0019 + 4, 3) * 88
+    + Math.sin(z * 0.012 - 1.1) * 28;
+  const leftCrest = -315 + leftWarp;
+  const rightCrest = 325 + rightWarp;
+
+  const ridgeLeft = Math.exp(-Math.pow((x - leftCrest) / 154, 2.15));
+  const ridgeRight = Math.exp(-Math.pow((x - rightCrest) / 166, 2.1));
+  const shoulderLeft = Math.exp(-Math.pow((x - (leftCrest - 220)) / 135, 2.0));
+  const shoulderRight = Math.exp(-Math.pow((x - (rightCrest + 235)) / 145, 2.0));
+  const outerSpurLeft = Math.exp(-Math.pow((x - (leftCrest - 465)) / 185, 2.0));
+  const outerSpurRight = Math.exp(-Math.pow((x - (rightCrest + 470)) / 195, 2.0));
+
+  const mountainMacro = fbm(x * 0.0031 + 36, z * 0.0046 - 17, 5);
+  const mountainDetail = fbm(x * 0.012 + 5, z * 0.014 - 8, 4);
+  const mountainRidgeNoise = 1 - Math.abs(fbm(x * 0.0075 - 4, z * 0.009 + 13, 4));
+  const serration = Math.pow(Math.max(0, mountainRidgeNoise), 1.45);
+
+  const mainMassifs = 164 * ridgeLeft + 158 * ridgeRight;
+  const secondaryMassifs = 62 * shoulderLeft + 58 * shoulderRight
+    + 30 * outerSpurLeft + 28 * outerSpurRight;
+  const mountainRelief = (mainMassifs + secondaryMassifs)
+    * (0.84 + 0.20 * serration + 0.08 * mountainMacro)
+    + mountainDetail * (4 + 8 * Math.max(ridgeLeft, ridgeRight));
+
+  // Keep the passage lower than the shoulders but not unnaturally planar.
+  const passTexture = fbm(x * 0.008 + 2, z * 0.012 - 5, 3) * 4.5;
+  const mountainHeight = mountainBlend * Math.max(0, 7 + passTexture + mountainRelief);
   // Low sandy coastal terraces, with a flatter equipment plateau around the
   // mission target so the radar compound remains grounded.
   const coastBlend = smoothstep(-4450, -4780, z);
@@ -85,6 +111,5 @@ export function terrainHeightAt(x, z) {
   const targetPlateau = 1 - smoothstep(185, 360, Math.hypot(x - 30, z + 4850));
   const coastHeight = coastBlend * lerp(Math.max(0.7, coastRaw), 1.6, targetPlateau);
 
-  const landFade = 1 - smoothstep(-4370, -4490, z);
-  return Math.max(0, desertHeight + mountainHeight * landFade + coastHeight);
+  return Math.max(0, desertHeight + mountainHeight + coastHeight);
 }
