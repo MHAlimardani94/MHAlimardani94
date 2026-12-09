@@ -27,12 +27,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
-      - name: Verify static game files
+      - name: Verify static game files and JavaScript syntax
         run: |
+          set -euo pipefail
           test -f site/index.html
           test -f site/game.js
           test -f site/world.js
           test -f site/assets/shahed.glb
+          node --input-type=module --check < site/game.js
+          node --input-type=module --check < site/world.js
+          node --input-type=module --check < site/audio.js
+          grep -Fq 'window.__opScreenFeedReady = true' site/game.js
           touch site/.nojekyll
 
       - name: Configure GitHub Pages
