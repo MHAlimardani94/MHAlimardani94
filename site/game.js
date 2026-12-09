@@ -147,11 +147,6 @@ function buildDrone() {
     fin.rotation.x = -0.15;
     g.add(fin);
   }
-  // pusher prop
-  const prop = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.1, 12), darkMat);
-  prop.rotation.z = Math.PI / 2;
-  prop.position.z = 2.9;
-  g.add(prop);
 
   // under-drone nose camera pod
   const pod = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), darkMat);
@@ -160,7 +155,57 @@ function buildDrone() {
 
   return g;
 }
-const drone = buildDrone();
+function installPusherPropeller(target) {
+  if (target.userData.pusherAssembly) {
+    target.remove(target.userData.pusherAssembly);
+    disposeTree(target.userData.pusherAssembly);
+  }
+  const rotor = new THREE.Group();
+  rotor.name = 'Animated rear pusher propeller';
+  rotor.position.set(0, 0, 3.02);
+
+  const hubMaterial = new THREE.MeshStandardMaterial({ color: 0x343b40, metalness: 0.58, roughness: 0.42 });
+  const bladeMaterial = new THREE.MeshStandardMaterial({ color: 0x252b30, metalness: 0.22, roughness: 0.62, side: THREE.DoubleSide });
+  const blurMaterial = new THREE.MeshBasicMaterial({
+    color: 0x9ca7ad, transparent: true, opacity: 0.13,
+    side: THREE.DoubleSide, depthWrite: false,
+  });
+
+  // Soft translucent prop disc gives a continuous motion blur at gameplay scale.
+  const blur = new THREE.Mesh(new THREE.CircleGeometry(1.24, 32), blurMaterial);
+  blur.position.z = -0.045;
+  rotor.add(blur);
+
+  const bladeShape = new THREE.Shape();
+  bladeShape.moveTo(-0.09, 0.10);
+  bladeShape.quadraticCurveTo(-0.20, 0.56, -0.12, 1.18);
+  bladeShape.quadraticCurveTo(-0.02, 1.30, 0.12, 1.20);
+  bladeShape.quadraticCurveTo(0.13, 0.58, 0.09, 0.10);
+  bladeShape.closePath();
+  const bladeGeometry = new THREE.ExtrudeGeometry(bladeShape, {
+    depth: 0.055, bevelEnabled: true, bevelSegments: 1, steps: 1, bevelSize: 0.018, bevelThickness: 0.018,
+  });
+  const bladeA = new THREE.Mesh(bladeGeometry, bladeMaterial);
+  bladeA.position.z = -0.025;
+  rotor.add(bladeA);
+  const bladeB = new THREE.Mesh(bladeGeometry, bladeMaterial);
+  bladeB.rotation.z = Math.PI;
+  bladeB.position.z = -0.025;
+  rotor.add(bladeB);
+
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.42, 14), hubMaterial);
+  hub.rotation.x = Math.PI / 2;
+  rotor.add(hub);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 8), hubMaterial);
+  cap.position.z = 0.22;
+  rotor.add(cap);
+
+  target.add(rotor);
+  target.userData.pusherAssembly = rotor;
+  return rotor;
+}
+
+const drone = buildDrone();\ninstallPusherPropeller(drone);
 drone.rotation.order = 'YXZ';
 scene.add(drone);
 
@@ -203,6 +248,53 @@ const camChase = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.5, 
 const noseCam = new THREE.PerspectiveCamera(74, innerWidth / innerHeight, 0.3, 9000);
 let camMode = 0; // 0 chase, 1 nose, 2 operator
 const CAM_NAMES = ['تعقیبی', 'دماغه / HUD', 'اپراتور زمینی'];
+
+const monitorCam = noseCam.clone();
+monitorCam.aspect = rt.width / rt.height;
+monitorCam.updateProjectionMatrix();
+const monitorHudCanvas = document.createElement('canvas');
+monitorHudCanvas.width = 640;
+monitorHudCanvas.height = 360;
+const monitorHudContext = monitorHudCanvas.getContext('2d');
+const monitorHudTexture = new THREE.CanvasTexture(monitorHudCanvas);
+monitorHudTexture.colorSpace = THREE.SRGBColorSpace;
+const monitorHudMaterial = new THREE.MeshBasicMaterial({
+  map: monitorHudTexture,
+  transparent: true,
+  depthTest: false,
+  depthWrite: false,
+  toneMapped: false,
+});
+const monitorHudPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.65, 1.49), monitorHudMaterial);
+monitorHudPlane.position.set(0, 0, -0.98);
+monitorHudPlane.renderOrder = 999;
+monitorCam.add(monitorHudPlane);
+let lastMonitorAltitude = -1;
+function updateMonitorAltitude(altitude) {
+  if (altitude === lastMonitorAltitude) return;
+  lastMonitorAltitude = altitude;
+  const c = monitorHudContext;
+  c.clearRect(0, 0, 640, 360);
+  c.save();
+  c.strokeStyle = 'rgba(126,255,118,.92)';
+  c.fillStyle = 'rgba(5,18,8,.68)';
+  c.lineWidth = 2;
+  c.strokeRect(288, 157, 36, 36);
+  c.beginPath();
+  c.moveTo(306, 147); c.lineTo(306, 157);
+  c.moveTo(306, 193); c.lineTo(306, 203);
+  c.moveTo(278, 175); c.lineTo(288, 175);
+  c.moveTo(324, 175); c.lineTo(334, 175);
+  c.stroke();
+  c.fillRect(338, 158, 142, 34);
+  c.strokeRect(338, 158, 142, 34);
+  c.font = 'bold 17px monospace';
+  c.textBaseline = 'middle';
+  c.fillStyle = '#a4ff91';
+  c.fillText('ALT ' + String(altitude).padStart(3, '0') + ' M', 348, 176);
+  c.restore();
+  monitorHudTexture.needsUpdate = true;
+}
 
 // ---------- operator station scene (Ericsson GCS terminal) ----------
 const opScene = new THREE.Scene();
@@ -267,126 +359,26 @@ const rt = new THREE.WebGLRenderTarget(640, 360);
   // Work desk with a proper front fascia rather than a floating slab.
   const deskMat = new THREE.MeshLambertMaterial({ color: 0x303b3b });
   const deskTop = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 1.5), deskMat);
-  deskTop.position.set(0, 1.02, -1.7);
+  deskTop.position.set(0, 1.02, -1.05);
   opScene.add(deskTop);
   for (const dx of [-2.1, 2.1]) {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.0, 1.4), darkTrimMat);
-    leg.position.set(dx, 0.5, -1.7);
+    leg.position.set(dx, 0.5, -1.05);
     opScene.add(leg);
   }
   const fascia = new THREE.Mesh(new THREE.BoxGeometry(3.95, 0.42, 0.12), darkTrimMat);
-  fascia.position.set(0, 0.76, -0.98);
+  fascia.position.set(0, 0.76, -0.33);
   opScene.add(fascia);
   for (const x of [-1.25, 0, 1.25]) {
     const drawer = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.25, 0.035), structureMat);
-    drawer.position.set(x, 0.78, -0.905);
+    drawer.position.set(x, 0.78, -0.255);
     opScene.add(drawer);
     const handle = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.025, 0.025), darkTrimMat);
-    handle.position.set(x, 0.79, -0.878);
+    handle.position.set(x, 0.79, -0.228);
     opScene.add(handle);
   }
 
-  // Main wall display: the flight-camera feed remains visible as a room overview.
-  const wallFrame = new THREE.Mesh(
-    new THREE.BoxGeometry(3.7, 2.2, 0.14),
-    new THREE.MeshLambertMaterial({ color: 0x10171c })
-  );
-  wallFrame.position.set(0, 2.62, -4.35);
-  opScene.add(wallFrame);
-  const screenMat = new THREE.MeshBasicMaterial({ map: rt.texture, toneMapped: false });
-  const wallScreen = new THREE.Mesh(new THREE.PlaneGeometry(3.42, 1.95), screenMat);
-  wallScreen.position.set(0, 2.62, -4.26);
-  opScene.add(wallScreen);
-
-  // Small instrument displays add context without competing with the live flight feed.
-  function makeOpsPanelTexture(title, variant) {
-    const cv = document.createElement('canvas');
-    cv.width = 512;
-    cv.height = 320;
-    const c = cv.getContext('2d');
-    c.fillStyle = '#07131a';
-    c.fillRect(0, 0, cv.width, cv.height);
-    c.strokeStyle = 'rgba(63,143,156,.22)';
-    c.lineWidth = 1;
-    for (let x = 0; x <= 512; x += 32) {
-      c.beginPath(); c.moveTo(x, 38); c.lineTo(x, 320); c.stroke();
-    }
-    for (let y = 40; y <= 320; y += 28) {
-      c.beginPath(); c.moveTo(0, y); c.lineTo(512, y); c.stroke();
-    }
-    c.fillStyle = '#102630';
-    c.fillRect(0, 0, 512, 38);
-    c.fillStyle = '#8ed8de';
-    c.font = 'bold 19px monospace';
-    c.fillText(title, 18, 25);
-    c.fillStyle = '#67c7a6';
-    c.font = '13px monospace';
-    c.fillText('LINK 01   SECURE   LIVE', 18, 61);
-    if (variant === 0) {
-      c.strokeStyle = '#49d7b0';
-      c.lineWidth = 3;
-      c.beginPath();
-      for (let x = 20; x < 495; x += 5) {
-        const y = 184 + Math.sin(x * 0.035) * 28 + Math.sin(x * 0.011) * 42;
-        if (x === 20) c.moveTo(x, y); else c.lineTo(x, y);
-      }
-      c.stroke();
-      c.fillStyle = '#d4e9e9';
-      c.font = '15px monospace';
-      c.fillText('ALT   SPD   HDG', 20, 286);
-      c.fillStyle = '#5fdab0';
-      c.fillText('---   ---   ---', 20, 307);
-    } else {
-      c.strokeStyle = '#39c8bd';
-      c.lineWidth = 2;
-      for (const radius of [42, 82, 122]) {
-        c.beginPath(); c.arc(256, 190, radius, 0, Math.PI * 2); c.stroke();
-      }
-      c.beginPath(); c.moveTo(256, 68); c.lineTo(256, 312); c.moveTo(134, 190); c.lineTo(378, 190); c.stroke();
-      c.strokeStyle = '#e1c66c';
-      c.lineWidth = 3;
-      c.beginPath(); c.moveTo(256, 190); c.lineTo(352, 116); c.stroke();
-      c.fillStyle = '#f2d783';
-      for (const [x, y] of [[303, 138], [198, 236], [332, 245], [230, 118]]) {
-        c.beginPath(); c.arc(x, y, 5, 0, Math.PI * 2); c.fill();
-      }
-    }
-    const texture = new THREE.CanvasTexture(cv);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
-  }
-
-  for (const panel of [
-    { x: -3.35, title: 'FLIGHT TELEMETRY', variant: 0 },
-    { x: 3.35, title: 'TACTICAL RADAR', variant: 1 },
-  ]) {
-    const frame = new THREE.Mesh(
-      new THREE.BoxGeometry(1.22, 0.94, 0.11),
-      new THREE.MeshLambertMaterial({ color: 0x10171c })
-    );
-    frame.position.set(panel.x, 2.55, -4.34);
-    opScene.add(frame);
-    const display = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.08, 0.78),
-      new THREE.MeshBasicMaterial({ map: makeOpsPanelTexture(panel.title, panel.variant), toneMapped: false })
-    );
-    display.position.set(panel.x, 2.55, -4.27);
-    opScene.add(display);
-  }
-
-  // REC/status strip below the central display.
-  const strip = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.42, 0.14),
-    new THREE.MeshBasicMaterial({ color: 0x10251e })
-  );
-  strip.position.set(0, 1.47, -4.265);
-  opScene.add(strip);
-  const recLed = new THREE.Mesh(
-    new THREE.SphereGeometry(0.055, 10, 8),
-    new THREE.MeshBasicMaterial({ color: 0xff5448 })
-  );
-  recLed.position.set(1.5, 1.47, -4.23);
-  opScene.add(recLed);
+  // The wall is intentionally left clear: the live feed belongs on the Ericsson terminal.
 
   // Equipment rack and status LEDs on the right wall.
   const rack = new THREE.Mesh(new THREE.BoxGeometry(0.72, 2.45, 0.42), darkTrimMat);
@@ -405,8 +397,8 @@ const rt = new THREE.WebGLRenderTarget(640, 360);
   opScene.userData.leds = leds;
 
   const opCam = new THREE.PerspectiveCamera(54, rt.width / rt.height, 0.1, 60);
-  opCam.position.set(0, 1.67, 1.35);
-  opCam.lookAt(0, 1.52, -2.42);
+  opCam.position.set(0, 1.78, 2.05);
+  opCam.lookAt(0, 1.42, -0.95);
   opScene.userData.cam = opCam;
 }
 
@@ -414,8 +406,8 @@ const rt = new THREE.WebGLRenderTarget(640, 360);
 // Its actual display surface receives the same live render target as the wall display.
 trackLoad('ترمینال اریکسون', gltfLoader.loadAsync(MODEL_URL.terminal).then(gltf => {
   const term = gltf.scene;
-  const normalized = normalizeModel(term, 1.4);
-  term.position.set(0, 1.08 + 0.664087 * normalized.scale, -1.7);
+  const normalized = normalizeModel(term, 1.82);
+  term.position.set(0, 1.08 + 0.664087 * normalized.scale, -1.02);
   term.rotation.y = -Math.PI / 2;
 
   // Screen plane measured from the terminal GLB's display geometry.
@@ -425,7 +417,7 @@ trackLoad('ترمینال اریکسون', gltfLoader.loadAsync(MODEL_URL.termin
   const displayNormal = new THREE.Vector3(Math.sqrt(3) / 2, 0.5, 0);
   const displayBasis = new THREE.Matrix4().makeBasis(displayRight, displayUp, displayNormal);
   const liveDisplay = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.42, 0.84),
+    new THREE.PlaneGeometry(1.66, 0.98),
     new THREE.MeshBasicMaterial({
       map: rt.texture,
       side: THREE.DoubleSide,
@@ -812,6 +804,7 @@ function updateCRAM(dt) {
 const $ = id => document.getElementById(id);
 const hudEl = $('hud'), briefingEl = $('briefing'), resultsEl = $('results');
 const spdEl = $('spd'), altEl = $('alt'), hdgEl = $('hdg'), tgtEl = $('tgt');
+const centerAltEl = $('centerAltValue');
 const warnEl = $('warning'), msgEl = $('msg');
 const fuelFill = $('fuelFill'), fuelPct = $('fuelPct');
 const radarCv = $('radar'), radarCtx = radarCv.getContext('2d');
@@ -841,6 +834,7 @@ function cycleCamera() {
   camBtn.textContent = 'دوربین: ' + CAM_NAMES[camMode] + ' [C]';
   noseHudEl.style.display = camMode === 1 ? 'block' : 'none';
   opConsole.style.display = camMode === 2 ? 'flex' : 'none';
+  hudEl.classList.toggle('operator-view', camMode === 2);
   stickZone.style.display = (camMode === 2 || !isTouch) ? 'none' : 'block';
   audio.click();
 }
@@ -1173,6 +1167,9 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = performance.now() / 1000;
+  if (drone.userData.pusherAssembly && (S.phase === 'launch' || S.phase === 'fly')) {
+    drone.userData.pusherAssembly.rotation.z += dt * 232;
+  }
 
   // radar beacon pulse + dish sway (world life)
   if (colliders.radar.ref) {
@@ -1235,8 +1232,11 @@ function animate() {
   if (camMode === 2 && (S.phase === 'fly' || S.phase === 'over')) {
     // render drone feed into monitor
     noseCamUpdate();
+    monitorCam.position.copy(noseCam.position);
+    monitorCam.quaternion.copy(noseCam.quaternion);
+    monitorCam.updateMatrixWorld(true);
     renderer.setRenderTarget(rt);
-    renderer.render(scene, noseCam);
+    renderer.render(scene, monitorCam);
     renderer.setRenderTarget(null);
     renderer.render(opScene, opScene.userData.cam);
     // blink LEDs
@@ -1345,7 +1345,11 @@ function updateFlight(dt) {
 
 function updateHUD() {
   spdEl.textContent = String(Math.round(flight.speed * 3.6)).padStart(3, '0');
-  altEl.textContent = String(Math.max(0, Math.round(flight.pos.y))).padStart(3, '0');
+  const altitude = Math.max(0, Math.round(flight.pos.y));
+  const altitudeText = String(altitude).padStart(3, '0');
+  altEl.textContent = altitudeText;
+  if (centerAltEl) centerAltEl.textContent = altitudeText;
+  updateMonitorAltitude(altitude);
   let deg = Math.round((-flight.yaw * 180 / Math.PI) % 360);
   if (deg < 0) deg += 360;
   hdgEl.textContent = String(deg).padStart(3, '0');
@@ -1447,6 +1451,8 @@ function resizeGame() {
   rt.setSize(rtWidth, rtHeight);
   opScene.userData.cam.aspect = rtWidth / rtHeight;
   opScene.userData.cam.updateProjectionMatrix();
+  monitorCam.aspect = rtWidth / rtHeight;
+  monitorCam.updateProjectionMatrix();
 }
 addEventListener('resize', resizeGame);
 
