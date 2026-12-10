@@ -1145,7 +1145,7 @@ let radarDestr = null;
 function destroyRadar() {
   if (radarDestr) return;
   const radar = colliders.radar.ref;
-  // char all radar materials (burnt look)
+  // Darken the target model before the blast animation.
   radar.traverse(o => {
     if (o.isMesh && o.material) {
       const list = Array.isArray(o.material) ? o.material : [o.material];
@@ -1158,12 +1158,8 @@ function destroyRadar() {
     }
   });
   if (worldBeacon) worldBeacon.material.color.setHex(0x1a1a1a);
-  const fx = new THREE.Group();
-  fx.position.copy(Z.RADAR).add(new THREE.Vector3(0, 22, 0));
-  const fxMats = [];
-  scene.add(fx);
-  radarDestr = { t: 0, radar, fx, fxMats, baseScale: 1, nextBoom: 0.3 };
-  // A compact procedural glow and particle burst replace the oversized explosion GLB.
+
+  // The target blast is procedural: no separate 14 MB explosion model is fetched.
   const fx = new THREE.Group();
   fx.position.copy(Z.RADAR).add(new THREE.Vector3(0, 22, 0));
   const glowMaterial = new THREE.MeshBasicMaterial({
