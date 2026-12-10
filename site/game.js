@@ -70,11 +70,13 @@ function updateLoadUI(lastLabel) {
 const allLoads = Promise.all([
   trackLoad('پهپاد شاهد', gltfLoader.loadAsync(MODEL_URL.shahed).then(gltf => {
     const model = gltf.scene;
-    normalizeModel(model, 6.0);
+    normalizeModel(model, 4.2); // real Shahed-136: ~3.5 m hull, 4 m wingspan
     disposeTree(drone);
     drone.clear();
     drone.add(model);
     installPusherPropeller(drone);
+    // shrink the propeller with the airframe so it stays proportional
+    if (drone.userData.pusherAssembly) drone.userData.pusherAssembly.scale.setScalar(0.175);
     shahedLoaded = true;
     window.__droneLoaded = true;
   })),
@@ -129,7 +131,7 @@ function warmOptionalFlightModels() {
   }
   if (!optionalF18Promise && !f18Tpl) {
     optionalF18Promise = gltfLoader.loadAsync(MODEL_URL.f18).then(gltf => {
-      f18Tpl = gltf.scene; normalizeModel(f18Tpl, 25);
+      f18Tpl = gltf.scene; normalizeModel(f18Tpl, 17.5); // real F/A-18: ~17 m length
       window.__f18Loaded = true;
     }).catch(error => console.warn('F-18 model failed; using fallback:', error));
   }
@@ -263,7 +265,7 @@ function buildFighter() {
 // ---------- flight state ----------
 const S = { phase: 'briefing' }; // briefing | launch | fly | over | done
 const flight = {
-  pos: new THREE.Vector3(0, 11.5, -0.5),
+  pos: new THREE.Vector3(0, 7.6, -0.5), // sits on the 0.65-scaled launcher rail
   yaw: 0, pitch: 0.5, roll: 0,
   speed: 0, fuel: 100, engineOn: true,
   turnIn: 0, pitchIn: 0,
