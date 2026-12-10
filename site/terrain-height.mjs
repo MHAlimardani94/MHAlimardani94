@@ -1,6 +1,8 @@
 // Deterministic lightweight terrain field shared by rendering and collision.
 // Coordinates use the mission's world-space X/Z map. City streets stay level,
-// the sea bed stays below the water plane, and land regions blend smoothly.
+// the sea bed sinks smoothly below the water plane, and every region boundary
+// is a noise-wavy line so desert, city, mountain and sea blend naturally —
+// no straight "scissor-cut" edges anywhere.
 const clamp01 = value => Math.max(0, Math.min(1, value));
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -35,25 +37,45 @@ function fbm(x, z, octaves = 4) {
   return total / norm;
 }
 
+// ---- wavy shared boundaries (used by heights, region lookup and vertex colours) ----
+
+// Northern shoreline of the sea: land lies at z > shoreLineZ(x).
+export function shoreLineZ(x) {
+  return -3320 + fbm(x * 0.0026 + 47.3, 9.2, 3) * 130 + fbm(x * 0.0092 + 3.1, 7.7, 2) * 40;
+}
+
+// Southern shoreline: open coast plain lies at z < southShoreZ(x).
+export function southShoreZ(x) {
+  return -4460 + fbm(x * 0.0034 - 21.7, 4.9, 3) * 120;
+}
+
+// Wavy city/desert boundaries (north and south edges of the urban grid).
+export function cityNorthZ(x) {
+  return -1500 + fbm(x * 0.0031 + 71.7, 1.3, 2) * 90;
+}
+export function citySouthZ(x) {
+  return -2650 + fbm(x * 0.0027 - 63.1, 8.4, 2) * 90;
+}
+
 export function terrainRegionAt(x, z) {
-  if (z < -3250 && z > -4450) return 'sea';
-  if (z <= -1500 && z >= -2650) return 'city';
-  if (z < -2650 && z >= -3250) return 'mountain';
-  if (z <= -4450) return 'coast';
+  const zN = shoreLineZ(x), zS = southShoreZ(x);
+  if (z < zN && z > zS) return 'sea';
+  if (z <= zS) return 'coast';
+  const cN = cityNorthZ(x), cS = citySouthZ(x);
+  if (z <= cN && z >= cS) return 'city';
+  if (z < cS) return 'mountain';
   return 'desert';
 }
 
 export function terrainHeightAt(x, z) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
 
-  // The city footprint is intentionally level so streets, buildings and pads
-  // retain their authored alignment.
-  if (z <= -1500 && z >= -2650) return 0;
+  const zN = shoreLineZ(x), zS = southShoreZ(x);
+  const cN = cityNorthZ(x), cS = citySouthZ(x);
 
-  // A submerged seabed prevents z-fighting with the water surface at y=0.4.
-  if (z < -3250 && z > -4450) {
-    return -8 + valueNoise(x * 0.018, z * 0.018) * 0.45;
-  }
+  // The city footprint is intentionally level so streets, buildings and pads
+  // retain their authored alignment. Its edges wobble gently into the desert.
+  if (z <= cN && z >= cS) return 0;
 
   // Wind-shaped dunes and shallow gravel swales on the approach.
   const desertFade = 1 - smoothstep(-1250, -1500, z);
@@ -102,9 +124,10 @@ export function terrainHeightAt(x, z) {
   // Keep the passage lower than the shoulders but not unnaturally planar.
   const passTexture = fbm(x * 0.008 + 2, z * 0.012 - 5, 3) * 4.5;
   const mountainHeight = mountainBlend * Math.max(0, 7 + passTexture + mountainRelief);
+
   // Low sandy coastal terraces, with a flatter equipment plateau around the
   // mission target so the radar compound remains grounded.
-  const coastBlend = smoothstep(-4450, -4780, z);
+  const coastBlend = 1 - smoothstep(zS - 330, zS - 20, z);
   const coastNoise = fbm(x * 0.0038 + 81, z * 0.0042 - 33, 4);
   const coastDetail = fbm(x * 0.014, z * 0.016, 2);
   const coastRaw = 2.2 + coastNoise * 2.1 + coastDetail * 0.55;
@@ -124,5 +147,19 @@ export function terrainHeightAt(x, z) {
   );
   const coastHeight = coastBlend * (coastBase + westOutpostHill + eastOutpostHill);
 
-  return Math.max(0, desertHeight + mountainHeight + coastHeight);
+  const landHeight = Math.max(0, desertHeight + mountainHeight + coastHeight);
+
+  // Gentle coastal plain around both shorelines so the water always meets a
+  // real beach above the water plane (y = 0.4) instead of a flat zero shelf.
+  const shorePlain = smoothstep(zN + 900, zN + 60, z)
+    * (1.15 + fbm(x * 0.006 + 8.3, z * 0.005 - 2.2, 2) * 0.75);
+  const land = Math.max(landHeight, shorePlain);
+
+  // Smooth seabed: depth ramps in over ~300 m from each wavy shoreline, so
+  // the visible waterline is a natural terrain/water intersection — never a
+  // straight cliff edge.
+  const seabed = -8.2 + valueNoise(x * 0.018, z * 0.018) * 0.5 + fbm(x * 0.005, z * 0.006, 2) * 1.4;
+  const depthNorth = 1 - smoothstep(zN - 300, zN + 20, z);
+  const depthSouth = smoothstep(zS - 20, zS + 300, z);
+  return lerp(land, seabed, depthNorth * depthSouth);
 }
