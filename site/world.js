@@ -956,6 +956,7 @@ function fitToBox(obj, targetSize) {
 // colliders from the real geometry.
 export async function enhanceWorld(world, colliders, launcher, zone = 'initial') {
   const jobs = [];
+  const cramSites = [];
   if (zone === 'initial') {
     // Ground, palms, sky and launch truck are already procedural and ready.
     window.__desertLoaded=true; window.__palmLoaded=true;
@@ -1035,7 +1036,6 @@ export async function enhanceWorld(world, colliders, launcher, zone = 'initial')
   jobs.push(placeModel(MODEL_URL.radartruck, 11.5, CR.x + 145, CR.z + 92, -2.2, 6, 0, { x: 4.2, y: 4.8, z: 14 }));
   jobs.push(placeModel(MODEL_URL.radartruck, 11.5, CR.x - 100, CR.z - 75, 2.9, 6, 0, { x: 4.2, y: 4.8, z: 14 }));
   jobs.push(placeModel(MODEL_URL.milradar, 5.0, CR.x - 275, CR.z - 25, 0.8, 3.0));
-  const cramSites = [];
   jobs.push(placeModel(MODEL_URL.cram, 7.5, CR.x + 85, CR.z + 55, -2.2, 4.5, 0, { x: 7.5, y: 8.5, z: 7.5 }).then(m => { if (m) cramSites.push({ x: CR.x + 85, z: CR.z + 55 }); }));
   jobs.push(placeModel(MODEL_URL.cram, 7.5, CR.x - 130, CR.z - 18, 1.4, 4.5, 0, { x: 7.5, y: 8.5, z: 7.5 }).then(m => { if (m) cramSites.push({ x: CR.x - 130, z: CR.z - 18 }); }));
   jobs.push(placeModel(MODEL_URL.himars, 10.5, 300, Z.SEA_END + 110, 2.8, 5));
