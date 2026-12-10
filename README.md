@@ -1,16 +1,16 @@
 # Operation Shahed — Web Game
 
-Mobile-friendly Three.js game prepared for GitHub Pages.
+Browser-hosted Three.js flight game deployed with GitHub Pages.
 
-## Publish the website
+## Pages
 
-1. Upload both files below to the root of this repository (do not unzip them):
-   - `shahed-pages-upload.part00`
-   - `shahed-pages-upload.part01`
-2. Commit the upload to the `main` branch.
-3. GitHub Actions will join the parts, extract the website, and deploy it to GitHub Pages.
-4. Open the **Actions** tab and wait for **Deploy Operation Shahed to GitHub Pages** to finish successfully.
-5. The public website address will be:
-   `https://mhalimardani94.github.io/MHAlimardani94/`
+- Campaign hub: https://mhalimardani94.github.io/MHAlimardani94/
+- Mission 01: https://mhalimardani94.github.io/MHAlimardani94/mission-01.html
 
-The two upload parts together form the web build archive. The offline standalone HTML is intentionally omitted; this repository is for the browser-hosted Three.js version.
+The campaign hub is intentionally lightweight: it does not load Three.js or any 3D models. Each playable mission has its own HTML entry page and loads its mission runtime when opened. Future missions should use separate entry pages and mission-specific asset manifests; shared runtime modules and shared assets should not be duplicated.
+
+## Publish
+
+The GitHub Actions workflow deploys the contents of `site/` to GitHub Pages whenever files in `site/` or the workflow change on `main`.
+
+The two legacy `shahed-pages-upload.part*` files are retained as historical upload material and are not needed for current deployments.

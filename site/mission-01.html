@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>عملیات شاهد — مأموریت ۱</title>
+<meta name="description" content="مأموریت اول بازی پرواز سه‌بعدی عملیات شاهد.">
+<style>
+  /* ---------- Vazirmatn font (local, no CDN) ---------- */
+  @font-face { font-family:'Vazirmatn'; src:url('./fonts/Vazirmatn-Regular.woff2') format('woff2'); font-weight:normal; font-display:swap; }
+  @font-face { font-family:'Vazirmatn'; src:url('./fonts/Vazirmatn-Medium.woff2') format('woff2'); font-weight:500; font-display:swap; }
+  @font-face { font-family:'Vazirmatn'; src:url('./fonts/Vazirmatn-Bold.woff2') format('woff2'); font-weight:bold; font-display:swap; }
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#000;
+    font-family:'Vazirmatn','Segoe UI',Tahoma,sans-serif; touch-action:none; user-select:none; -webkit-user-select:none; }
+  canvas#gl { position:fixed; inset:0; display:block; }
+  #homeLink { position:fixed; top:62px; right:12px; z-index:80; display:inline-flex; align-items:center; gap:7px;
+    padding:8px 12px; border:1px solid rgba(133,205,121,.48); border-radius:9px;
+    color:#e4f2dc; text-decoration:none; background:rgba(7,17,10,.78); backdrop-filter:blur(8px);
+    font-size:12px; font-weight:600; pointer-events:auto; box-shadow:0 6px 24px rgba(0,0,0,.24); }
+  #homeLink:hover { background:rgba(32,64,35,.92); border-color:rgba(163,235,143,.8); }
+  @media(max-width:600px) { #homeLink { top:10px; right:10px; padding:7px 10px; } }
+
+
+  /* ---------- briefing ---------- */
+  #briefing { position:fixed; inset:0; background:radial-gradient(ellipse at 50% 30%, #1c2b1e 0%, #0a0f0a 70%);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:50; color:#cfe3c9; text-align:center; padding:16px;
+    overflow-y:auto; -webkit-overflow-scrolling:touch; touch-action:pan-y; }
+  /* safe vertical centering: auto margins keep content visible when it overflows */
+  #briefing::before, #briefing::after { content:''; margin:auto 0; flex:1 0 8px; }
+  #briefing h1 { font-size:clamp(22px,5vw,42px); color:#9fdc7a; letter-spacing:1px; text-shadow:0 0 18px rgba(120,220,90,.4); margin-bottom:4px; }
+  #briefing h2 { font-size:clamp(13px,2.6vw,18px); color:#7a9a70; font-weight:normal; margin-bottom:18px; }
+  #briefing .box { max-width:640px; width:100%; border:1px solid #2e4a2c; background:rgba(10,20,10,.6);
+    border-radius:10px; padding:14px 18px; text-align:right; font-size:clamp(12px,2.4vw,15px); line-height:2; margin-bottom:20px; }
+  #briefing .row { display:flex; gap:14px; align-items:stretch; max-width:860px; width:100%; margin-bottom:20px; }
+  #briefing .box { flex:1; min-width:0; max-width:none; border:1px solid #2e4a2c; background:rgba(10,20,10,.6);
+    border-radius:10px; padding:14px 18px; text-align:right; font-size:clamp(12px,2.4vw,15px); line-height:2; margin-bottom:0; }
+  #briefMapBox { flex:0 0 auto; border:1px solid #2e4a2c; border-radius:10px; background:rgba(6,14,6,.8);
+    padding:8px; display:flex; flex-direction:column; align-items:center; gap:4px; }
+  #briefMap { width:190px; height:250px; border-radius:6px; }
+  #briefMapBox .lbl { color:#8fd47a; font-size:11px; letter-spacing:1px; }
+  @media (max-width:640px) {
+    #briefing .row { flex-direction:column; align-items:center; } #briefing .box { width:100%; }
+  }
+  @media (max-width:640px) and (max-height:900px) {
+    /* compress briefing on phones so LAUNCH is reachable */
+    #briefing { padding:10px 12px; }
+    #briefing h1 { margin-bottom:2px; }
+    #briefing h2 { margin-bottom:8px; }
+    #briefing .box { font-size:11.5px; line-height:1.7; padding:10px 12px; margin-bottom:10px; }
+    #briefing .row { margin-bottom:10px; gap:8px; }
+    #briefMapBox { order:2; }
+    #briefMap { width:130px; height:170px; }
+    #briefMapBox .lbl { font-size:9px; }
+    #loadBox { margin-bottom:8px; }
+    #launchBtn { padding:11px 38px; }
+  }
+  #briefing .box b { color:#a7e08c; }
+  #briefing .box .warn { color:#e8b46a; }
+  #launchBtn { font-size:clamp(17px,3.4vw,24px); padding:14px 52px; border-radius:10px; border:2px solid #6fbf54;
+    background:linear-gradient(#2d5a26,#1a3a16); color:#d7ffc0; cursor:pointer; letter-spacing:2px;
+    box-shadow:0 0 24px rgba(110,220,80,.25), inset 0 0 14px rgba(110,220,80,.15); }
+  #launchBtn:active { transform:scale(.97); }
+  #launchBtn:disabled { opacity:.45; cursor:not-allowed; filter:grayscale(.6); }
+  /* loading capsule */
+  #loadBox { width:min(640px, 92vw); margin-bottom:14px; direction:rtl; }
+  #loadLabel { color:#8fd47a; font-size:13px; margin-bottom:6px; text-align:center; letter-spacing:.5px; }
+  #loadBarWrap { height:14px; border:1px solid #3a5c34; border-radius:10px; background:rgba(6,14,6,.8); overflow:hidden; }
+  #loadBar { height:100%; width:0%; background:linear-gradient(90deg,#2c9c33,#61e05b); border-radius:10px; transition:width .4s; }
+  .blink { animation:bl 1.1s infinite; }
+  @keyframes bl { 50%{ opacity:.45; } }
+
+  /* ---------- HUD common ---------- */
+  #hud { position:fixed; inset:0; pointer-events:none; z-index:10; display:none; }
+  .panel { position:absolute; color:#bfeea0; font-size:13px; line-height:1.55; text-shadow:0 0 6px rgba(0,0,0,.9); }
+  #flightData { top:10px; left:10px; direction:ltr; text-align:left; background:rgba(0,20,0,.35);
+    border:1px solid rgba(120,220,100,.35); border-radius:8px; padding:8px 12px; font-family:Consolas,monospace; }
+  #flightData b { color:#eaffd0; }
+  #warning { top:12px; left:50%; transform:translateX(-50%); text-align:center; font-weight:bold;
+    font-size:clamp(13px,3vw,18px); color:#ff5a4e; text-shadow:0 0 10px rgba(255,0,0,.6); direction:rtl; }
+  #warning.info { color:#ffd76a; }
+  #msg { top:70px; left:50%; transform:translateX(-50%); text-align:center; font-size:clamp(14px,3vw,20px);
+    color:#eaffd0; background:rgba(10,30,8,.55); border:1px solid rgba(120,220,100,.3);
+    padding:8px 20px; border-radius:20px; direction:rtl; opacity:0; transition:opacity .4s; max-width:86vw; }
+
+  /* fuel capsule — left */
+  #fuelWrap { position:absolute; left:12px; top:50%; transform:translateY(-50%);
+    display:flex; flex-direction:column; align-items:center; gap:6px; direction:ltr; }
+  #fuelLabel { color:#bfeea0; font-size:11px; writing-mode:vertical-rl; text-orientation:mixed; letter-spacing:3px; opacity:.85; }
+  #fuelCapsule { width:26px; height:200px; border:2px solid rgba(140,240,110,.55); border-radius:20px;
+    background:rgba(0,25,0,.5); position:relative; overflow:hidden; box-shadow:inset 0 0 8px rgba(0,0,0,.6), 0 0 10px rgba(90,220,80,.15); }
+  #fuelFill { position:absolute; bottom:0; left:0; right:0; height:100%; background:linear-gradient(#61e05b,#2c9c33); transition:height .5s; }
+  #fuelPct { color:#bfeea0; font-size:11px; font-family:Consolas,monospace; }
+
+  /* radar — bottom right */
+  #radarBox { position:absolute; left:12px; right:auto; bottom:12px; width:214px; text-align:center; direction:ltr; }
+  #radar { width:206px; height:206px; border-radius:50%; border:2px solid rgba(90,220,90,.6);
+    background:rgba(2,22,4,.72); box-shadow:0 0 14px rgba(60,200,60,.25), inset 0 0 20px rgba(0,40,0,.8); }
+  #radarBox .lbl { color:#8fd47a; font-size:10px; margin-top:3px; letter-spacing:1px; }
+
+  /* boost button */
+  #boostBtn { position:absolute; right:12px; left:auto; bottom:64px; pointer-events:auto; color:#ffe9a0; z-index:25;
+    background:rgba(60,45,8,.55); border:1px solid rgba(240,200,80,.5); border-radius:8px;
+    padding:9px 16px; font-size:13px; font-weight:bold; cursor:pointer; direction:rtl; font-family:inherit;
+    box-shadow:0 0 10px rgba(240,200,80,.15); }
+  #boostBtn.active { background:rgba(140,110,20,.7); color:#fff6d0; }
+  #boostBtn:active { background:rgba(140,110,20,.7); }
+
+  /* keys legend panel */
+  #keysPanel { position:absolute; left:10px; top:76px; direction:rtl; text-align:right; z-index:24;
+    background:rgba(0,18,4,.5); border:1px solid rgba(120,220,100,.3); border-radius:8px;
+    color:#bfeea0; font-size:11px; line-height:1.9; padding:7px 10px; max-width:230px;
+    text-shadow:0 0 5px rgba(0,0,0,.9); pointer-events:none; }
+  #keysPanel .kp-title { color:#8fe86a; font-weight:bold; letter-spacing:1px; margin-bottom:2px; }
+  #keysPanel b { color:#eaffd0; font-family:Consolas,monospace; direction:ltr; unicode-bidi:embed; }
+
+  /* camera button */
+  #camBtn { position:absolute; right:12px; left:auto; bottom:14px; pointer-events:auto; color:#cfe3c9; z-index:25;
+    background:rgba(10,30,10,.55); border:1px solid rgba(120,220,100,.4); border-radius:8px;
+    padding:9px 16px; font-size:13px; cursor:pointer; direction:rtl; font-family:inherit; }
+  #camBtn:active { background:rgba(60,120,50,.5); }
+
+  /* persistent Ace-Combat-style center altitude readout */
+  #centerFlightMarker { position:absolute; left:calc(50% - 12px); top:50%; transform:translateY(-50%);
+    display:flex; align-items:center; gap:9px; direction:ltr; z-index:13; pointer-events:none;
+    color:#a2ff8a; font-family:Consolas,'Courier New',monospace; text-shadow:0 0 7px rgba(0,0,0,.95), 0 0 8px rgba(80,255,90,.35); }
+  #centerReticle { position:relative; width:24px; height:24px; flex:0 0 24px;
+    border:1px solid rgba(151,255,133,.94); box-shadow:0 0 7px rgba(70,255,90,.48); }
+  #centerReticle::before,#centerReticle::after { content:''; position:absolute; background:#9dff83; }
+  #centerReticle::before { width:1px; height:6px; left:50%; top:-4px; transform:translateX(-50%); }
+  #centerReticle::after { height:1px; width:6px; top:50%; right:-4px; transform:translateY(-50%); }
+  #centerAltReadout { display:flex; align-items:baseline; gap:6px; padding:3px 7px;
+    border:1px solid rgba(122,255,120,.5); border-radius:3px; background:rgba(0,18,5,.54); }
+  #centerAltReadout .alt-label { color:#8ce979; font-size:10px; letter-spacing:1px; }
+  #centerAltValue { color:#b5ff9c; font-size:17px; font-weight:bold; min-width:32px; text-align:right; }
+  #centerAltReadout .alt-unit { color:#8ce979; font-size:10px; }
+  #hud.operator-view #centerFlightMarker { display:none; }
+
+  /* nose HUD */
+  #noseHud { position:absolute; inset:0; display:none; }
+  #noseHud #crosshair { display:none; }
+  #crosshair { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:64px; height:64px; }
+  #crosshair:before,#crosshair:after { content:''; position:absolute; background:rgba(140,255,120,.9); box-shadow:0 0 6px rgba(80,255,60,.8); }
+  #crosshair:before { left:50%; top:0; width:2px; height:100%; transform:translateX(-50%); }
+  #crosshair:after { top:50%; left:0; height:2px; width:100%; transform:translateY(-50%); }
+  #chDot { position:absolute; left:50%; top:50%; width:10px; height:10px; border:2px solid rgba(140,255,120,.9); border-radius:50%; transform:translate(-50%,-50%); }
+  #noseInfo { position:absolute; left:50%; top:16%; transform:translateX(-50%); direction:ltr; color:#c8ffb0;
+    font-family:Consolas,monospace; font-size:12px; text-align:center; text-shadow:0 0 6px #000; }
+  #tgtBox { position:absolute; width:46px; height:34px; border:2px solid rgba(255,70,50,.85); border-radius:4px; display:none; }
+  #tgtBox:after { content:'TGT'; position:absolute; top:-18px; left:0; color:#ff6a55; font-size:10px; font-family:Consolas,monospace; }
+  #rollLadder { position:absolute; left:50%; top:50%; width:220px; height:220px; transform:translate(-50%,-50%); display:none; }
+
+  /* touch joystick */
+  #stickZone { position:absolute; left:0; bottom:0; width:52%; height:62%; pointer-events:auto; display:none; z-index:15; }
+  #stickBase { position:absolute; width:110px; height:110px; border-radius:50%; border:2px solid rgba(140,240,110,.4);
+    background:rgba(0,30,0,.25); left:60px; bottom:90px; }
+  #stickKnob { position:absolute; width:52px; height:52px; border-radius:50%; background:rgba(120,230,90,.4);
+    border:2px solid rgba(160,255,120,.7); left:29px; top:29px; }
+
+  /* operator console */
+  #opConsole { position:absolute; left:50%; right:auto; transform:translateX(-50%); bottom:12px;
+    width:auto; height:auto; min-height:0; max-width:calc(100vw - 24px); display:none;
+    pointer-events:auto; background:transparent; border:0; direction:rtl; }
+  #opConsole .console-inner { display:flex; align-items:center; justify-content:center;
+    height:auto; padding:0; gap:12px; flex-wrap:nowrap; }
+  .opgrp { display:flex; flex-direction:column; gap:6px; align-items:center; }
+  .oprow { display:flex; gap:6px; }
+  .opbtn { width:60px; height:46px; border-radius:8px; border:2px solid #4a5c46; background:linear-gradient(#2a342a,#1a231a);
+    color:#bfeea0; font-size:19px; cursor:pointer; box-shadow:0 3px 0 #0a0f0a; }
+  .opbtn:active { transform:translateY(2px); box-shadow:0 1px 0 #0a0f0a; background:linear-gradient(#3a5a32,#243c1e); }
+  .optag { color:#7a9a70; font-size:11px; }
+  #opThreat { color:#ff5a4e; font-size:12px; font-weight:bold; min-height:18px; text-align:center; }
+  #opStatus { color:#8fd47a; font-size:11px; text-align:center; line-height:1.7; }
+
+  /* results */
+  #results { position:fixed; inset:0; z-index:40; display:none; flex-direction:column; align-items:center; justify-content:center;
+    background:rgba(0,0,0,.45); text-align:center; color:#e8f5df; }
+  #results h1 { font-size:clamp(26px,6vw,52px); margin-bottom:8px; }
+  #results.win h1 { color:#8fe86a; text-shadow:0 0 24px rgba(100,240,70,.5); }
+  #results.lose h1 { color:#ff5a4e; text-shadow:0 0 24px rgba(255,60,40,.5); }
+  #results p { font-size:clamp(13px,2.6vw,17px); margin-bottom:24px; color:#c9dcc0; }
+  #restartBtn { font-size:17px; padding:12px 40px; border-radius:10px; border:2px solid #6fbf54;
+    background:linear-gradient(#2d5a26,#1a3a16); color:#d7ffc0; cursor:pointer; }
+  #vignette { position:fixed; inset:0; pointer-events:none; z-index:5;
+    background:radial-gradient(ellipse at center, transparent 62%, rgba(0,0,0,.42) 100%); }
+  #flash { position:fixed; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:30; }
+
+  /* ---------- mobile ---------- */
+  @media (max-width:520px) {
+    #flightData { font-size:10px; padding:5px 8px; line-height:1.5; }
+    #flightData br { display:none; }
+    #flightData b { font-size:11px; }
+    #radar { width:112px; height:112px; }
+    #radarBox { width:120px; }
+    #fuelCapsule { height:140px; width:22px; }
+    #fuelLabel { font-size:9px; }
+    #camBtn { font-size:11px; padding:7px 12px; bottom:10px; left:10px; }
+    #centerFlightMarker { gap:6px; }
+    #centerReticle { width:19px; height:19px; flex-basis:19px; }
+    #centerAltReadout { gap:4px; padding:2px 5px; }
+    #centerAltReadout .alt-label,#centerAltReadout .alt-unit { font-size:8px; }
+    #centerAltValue { font-size:13px; min-width:25px; }
+    #boostBtn { font-size:11px; padding:7px 12px; bottom:56px; left:10px; }
+    #keysPanel { font-size:9px; line-height:1.7; max-width:150px; top:96px; left:8px; padding:4px 7px; background:rgba(0,18,4,.35); }
+    #radarBox { right:8px; bottom:8px; }
+    .opbtn { width:54px; height:42px; font-size:17px; }
+    #opConsole { min-height:120px; }
+    #msg { font-size:13px; top:56px; }
+    #warning { font-size:12px; top:46px; }
+  }
+</style>
+</head>
+<body>
+<a id="homeLink" href="./index.html" aria-label="بازگشت به صفحه اصلی">⌂ <span>پایگاه اصلی</span></a>
+<canvas id="gl"></canvas>
+<div id="vignette"></div>
+<div id="flash"></div>
+
+<div id="hud">
+  <div class="panel" id="flightData">
+    SPD <b id="spd">050</b> KM/H&nbsp;&nbsp;ALT <b id="alt">000</b> M<br>
+    HDG <b id="hdg">000</b>&deg;&nbsp;&nbsp;TGT <b id="tgt">4.8</b> KM
+  </div>
+  <div id="centerFlightMarker" aria-hidden="true">
+    <div id="centerReticle"></div>
+    <div id="centerAltReadout"><span class="alt-label">ALT</span><strong id="centerAltValue">000</strong><span class="alt-unit">M</span></div>
+  </div>
+  <div class="panel" id="warning"></div>
+  <div class="panel" id="msg"></div>
+
+  <div id="fuelWrap">
+    <div id="fuelLabel">FUEL</div>
+    <div id="fuelCapsule"><div id="fuelFill"></div></div>
+    <div id="fuelPct">100%</div>
+  </div>
+
+  <div id="radarBox">
+    <canvas id="radar" width="210" height="210"></canvas>
+    <div class="lbl">TAC RADAR — SHAHED 1</div>
+  </div>
+
+  <button id="boostBtn">BOOST &#9650;[Shift]</button>
+  <button id="camBtn">دوربین: تعقیبی [C]</button>
+
+  <div id="keysPanel">
+    <div class="kp-title">&#9670; راهنمای دکمه‌ها</div>
+    <div><b>W / S</b> &mdash; بلند شدن / پایین آمدن</div>
+    <div><b>A / D</b> &mdash; چرخش چپ / راست</div>
+    <div><b>Shift</b> یا دکمه BOOST &mdash; سرعت بیشتر (سوخت &times;۲)</div>
+    <div><b>C</b> &mdash; تغییر دوربین</div>
+    <div><b>R</b> &mdash; شروع مجدد مأموریت</div>
+    <div><b>موبایل:</b> کشیدن انگشت روی صفحه = فرمان پهپاد</div>
+    <div><b>ماوس:</b> کشیدن با ماوس روی صفحه = نگاه آزاد دوربین (دیدن زیر / پشت پهپاد) &mdash; با رها کردن، دوربین برمی‌گردد</div>
+  </div>
+
+  <div id="noseHud">
+    <div id="crosshair"><div id="chDot"></div></div>
+    <div id="noseInfo">CAM-02 NOSE&nbsp;&nbsp;REC <span class="blink">&#9679;</span></div>
+    <div id="tgtBox"></div>
+  </div>
+
+  <div id="stickZone"><div id="stickBase"><div id="stickKnob"></div></div></div>
+
+  <div id="opConsole">
+    <div class="console-inner">
+      <div class="opgrp">
+        <div class="oprow">
+          <button class="opbtn" id="btnYawL">&#9664;</button>
+          <button class="opbtn" id="btnYawR">&#9654;</button>
+        </div>
+        <div class="optag">CH-1 CH-2 / RUDDER</div>
+      </div>
+      <div class="opgrp">
+        <div id="opStatus">GCS-01 &mdash; کانال ۳<br>لینک: <span style="color:#6ee05a">قوی</span><br>باتری لینک: OK</div>
+        <div id="opThreat"></div>
+      </div>
+      <div class="opgrp">
+        <div class="oprow">
+          <button class="opbtn" id="btnPitchUp">&#9650;</button>
+          <button class="opbtn" id="btnPitchDown">&#9660;</button>
+        </div>
+        <div class="optag">CH-3 CH-4 / ELEV</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="briefing">
+  <h1>&#9650; عملیات شاهد &mdash; مأموریت ۱ &#9660;</h1>
+  <h2>پهپاد شاهد / برخورد به رادار ساحلی دشمن</h2>
+  <div class="row">
+    <div class="box">
+      <b>بریف مأموریت:</b> پهپاد از <b>لانچر کامیونی</b> واقع در <b>کویر</b> (میان نخل‌های استتار) پرتاب می‌شود.<br>
+      مسیر: کویر &larr; عبور از <b>شهر</b> &larr; گذر از <b>گذرگاه کوهستان</b> &larr; عبور از <b>دریا</b> (ناو پدافندی دشمن + جنگنده‌های اف-۱۸!) &larr; برخورد به <b>رادار ساحلی</b>.<br>
+      <span class="warn">&#9888; ارتفاع زیاد (بالای ۲۵۰ متر) = شلیک موشک پدافندی!</span> ارتفاع خیلی کم = برخورد به کوه و ساختمان.<br>
+      <span class="warn">&#9888; پدافند هدف: دور رادار دو <b>سی-رام</b> مستقر است؛ اگر در فاصله کمتر از ۷۰۰ متری هدف زیر ۸۰ متر پرواز کنی، سی-رام شلیک می‌کند و پهپاد را می‌زند!</span> بهترین راه: با <b>ارتفاع متوسط پایین و BOOST</b> بزن.<br>
+      اطراف هدف: باتری‌های <b>پاتریوت و تاد</b>، رادارهای کامیونی و دو <b>هایمارس</b> در ساحل دشمن — همه به‌صورت مدل واقعی سه‌بعدی.<br>
+      <b>سوخت:</b> با پرواز مستقیم، حدود ۵۰٪ برای رسیدن به هدف کافی است. چرخش‌های اضافی سوخت را می‌سوزاند.<br>
+      <b>BOOST (شیفت / دکمه روی صفحه):</b> سرعت را تا ~۳۰۰ کیلومتر بر ساعت بالا می‌برد ولی <span class="warn">سوخت را دو برابر مصرف می‌کند!</span><br>
+      <b>کنترل:</b> لیست کامل دکمه‌ها در حین پرواز، سمت چپ صفحه نمایش داده می‌شود.<br>
+      <b>دوربین‌ها:</b> تعقیبی پشت پهپاد &bull; دوربین دماغه (زیر پهپاد، فقط HUD) &bull; ایستگاه اپراتور زمینی.<br>
+      <span class="warn">&#9650; برای شروع موسیقی، یک‌بار روی همین صفحه کلیک/لمس کنید &#9650;</span>
+    </div>
+    <div id="briefMapBox">
+      <canvas id="briefMap" width="230" height="300"></canvas>
+      <div class="lbl">نقشه مأموریت</div>
+    </div>
+  </div>
+  <div id="loadBox">
+    <div id="loadLabel">در حال بارگذاری گرافیک... 0٪</div>
+    <div id="loadBarWrap"><div id="loadBar"></div></div>
+  </div>
+  <button id="launchBtn" class="blink">&#9650; پرتاب (LAUNCH) &#9650;</button>
+</div>
+
+<div id="results">
+  <h1 id="resTitle"></h1>
+  <p id="resText"></p>
+  <button id="restartBtn">&#8635; اجرای مجدد مأموریت</button>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+<script type="module" src="./game.js"></script>
+</body>
+</html>

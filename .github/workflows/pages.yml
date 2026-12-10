@@ -31,6 +31,9 @@ jobs:
         run: |
           set -euo pipefail
           test -f site/index.html
+          test -f site/mission-01.html
+          grep -Fq 'mission-01.html' site/index.html
+          grep -Fq 'src="./game.js"' site/mission-01.html
           test -f site/game.js
           test -f site/world.js
           test -f site/assets/shahed.glb
