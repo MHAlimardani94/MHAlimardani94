@@ -1,18 +1,11 @@
-// Model assets manifest. The standalone build replaces this file's contents
-// with base64 data URIs so everything lives in one HTML file.
+// Manifest of retained Mission 01 GLB assets. Procedural scenery is defined in world.js.
 export const MODEL_URL = {
   shahed: './assets/shahed.glb',
   radar: './assets/radar.glb',
   destroyer: './assets/destroyer.glb',
   missile: './assets/missile.glb',
   city: './assets/city.glb',
-  palm: './assets/palm.glb',
-  truck: './assets/truck.glb',
   terminal: './assets/terminal.glb',
-  sky: './assets/sky.glb',
-  explosion: './assets/explosion.glb',
-  mtnRidge: './assets/mtn-ridge.glb',
-  desert: './assets/desert.glb',
   f18: './assets/f18.glb',
   himars: './assets/himars.glb',
   patriot: './assets/patriot.glb',

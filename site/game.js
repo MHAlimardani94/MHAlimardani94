@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { AudioSystem } from './audio.js';
-import { buildWorld, checkCollision, enhanceWorld, Z } from './world.js';
+import { buildWorld, checkCollision, enhanceWorld, loadMissionZone, Z } from './world.js';
 import { MODEL_URL } from './assets.js';
 import { resolveFlightInput } from './flight-input.mjs';
 
@@ -64,7 +64,7 @@ function updateLoadUI(lastLabel) {
   const pct = loadTotal ? Math.round(loadDone / loadTotal * 100) : 0;
   if (loadBarEl) loadBarEl.style.width = pct + '%';
   if (loadLabelEl) loadLabelEl.textContent = assetsReady
-    ? 'همه مدل‌ها آماده — آماده پرتاب'
+    ? 'دارایی‌های آغازین آماده — آماده پرتاب'
     : `در حال بارگذاری گرافیک... ${pct}٪ ${lastLabel || ''}`;
 }
 const allLoads = Promise.all([
@@ -80,7 +80,7 @@ const allLoads = Promise.all([
   })),
   trackLoad('جهان', enhanceWorld(world, colliders, launcher).then(r => {
     if (r && r.cramSites) cramSites = r.cramSites;
-    window.__cityLoaded = true;
+    window.__terrainReady = true;
   })),
 ]);
 allLoads.then(() => {
@@ -90,12 +90,33 @@ allLoads.then(() => {
 let shahedLoaded = false;
 // world model swaps (city / destroyer / radar / palms / truck / sky / mountains)
 let missileBodyTpl = null;
-let explosionTpl = null;
 let f18Tpl = null;
 let optionalMissilePromise = null;
 let optionalF18Promise = null;
-let optionalExplosionPromise = null;
 let cramSites = [];
+const requestedMissionZones = new Set();
+
+function requestMissionZone(zone) {
+  if (requestedMissionZones.has(zone)) return;
+  requestedMissionZones.add(zone);
+  window.__zoneLoading = zone;
+  loadMissionZone(world, colliders, launcher, zone).then(result => {
+    if (result && result.cramSites && result.cramSites.length) cramSites = result.cramSites;
+    window['__' + zone + 'ZoneLoaded'] = true;
+    window.__zoneLoading = '';
+  }).catch(error => {
+    // Procedural mission geometry remains available if a remote asset fails.
+    console.warn('Mission zone failed to stream; procedural fallback remains:', zone, error);
+    window.__zoneLoading = '';
+  });
+}
+
+function updateWorldStreaming() {
+  const z = flight.pos.z;
+  if (z < Z.CITY_START + 950) requestMissionZone('city');
+  if (z < Z.SEA_START + 1250) requestMissionZone('sea');
+  if (z < Z.SEA_START + 500) requestMissionZone('coast');
+}
 
 // Keep the initial load lighter. These optional effects/models are fetched after
 // launch or only when the target is hit; procedural fallbacks remain available.
@@ -1124,7 +1145,7 @@ let radarDestr = null;
 function destroyRadar() {
   if (radarDestr) return;
   const radar = colliders.radar.ref;
-  // char all radar materials (burnt look)
+  // Darken the target model before the blast animation.
   radar.traverse(o => {
     if (o.isMesh && o.material) {
       const list = Array.isArray(o.material) ? o.material : [o.material];
@@ -1137,32 +1158,19 @@ function destroyRadar() {
     }
   });
   if (worldBeacon) worldBeacon.material.color.setHex(0x1a1a1a);
+
+  // The target blast is procedural: no separate 14 MB explosion model is fetched.
   const fx = new THREE.Group();
   fx.position.copy(Z.RADAR).add(new THREE.Vector3(0, 22, 0));
-  const fxMats = [];
+  const glowMaterial = new THREE.MeshBasicMaterial({
+    color: 0xff9b35, transparent: true, opacity: 0.76,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const glowMesh = new THREE.Mesh(new THREE.SphereGeometry(13, 18, 12), glowMaterial);
+  fx.add(glowMesh);
   scene.add(fx);
-  radarDestr = { t: 0, radar, fx, fxMats, baseScale: 1, nextBoom: 0.3 };
-  // The 13+ MB explosion model is deliberately deferred until impact.
-  // The procedural blast starts immediately, so the cinematic never waits on it.
+  radarDestr = { t: 0, radar, fx, glowMesh, glowMaterial, nextBoom: 0.3 };
   spawnExplosion(Z.RADAR.clone().add(new THREE.Vector3(0, 30, 0)), true);
-  if (!explosionTpl && !optionalExplosionPromise) {
-    optionalExplosionPromise = gltfLoader.loadAsync(MODEL_URL.explosion).then(gltf => {
-      explosionTpl = gltf.scene;
-      const bounds = new THREE.Box3().setFromObject(explosionTpl);
-      const size = bounds.getSize(new THREE.Vector3());
-      explosionTpl.scale.setScalar(60 / Math.max(size.x, size.y, size.z, 0.001));
-      explosionTpl.traverse(o => {
-        if (!o.isMesh || !o.material) return;
-        const list = Array.isArray(o.material) ? o.material : [o.material];
-        const clones = list.map(material => {
-          const m = material.clone(); m.transparent = true; fxMats.push(m); return m;
-        });
-        o.material = Array.isArray(o.material) ? clones : clones[0];
-      });
-      fx.add(explosionTpl);
-      window.__explosionLoaded = true;
-    }).catch(error => console.warn('explosion model failed; keeping procedural effect:', error));
-  }
 }
 function destroyDrone(causeTitle, causeText, win = false) {
   if (S.phase !== 'fly' && S.phase !== 'launch') return;
@@ -1294,10 +1302,9 @@ function animate() {
     rd.rotation.z = Math.min(0.55, radarDestr.t * 0.22);
     rd.position.y = -Math.min(5, radarDestr.t * 1.6);
     radarDestr.fx.rotation.y += dt * 0.4;
-    const fsc = Math.min(1.6, 0.5 + radarDestr.t * 0.55);
-    radarDestr.fx.scale.setScalar(radarDestr.baseScale * fsc);
-    const fOp = Math.max(0, 1 - radarDestr.t / 4.5);
-    for (const m of radarDestr.fxMats) m.opacity = fOp;
+    const fsc = Math.min(1.9, 0.55 + radarDestr.t * 0.62);
+    radarDestr.glowMesh.scale.setScalar(fsc);
+    radarDestr.glowMaterial.opacity = Math.max(0, 0.76 * (1 - radarDestr.t / 4.5));
     // secondary explosions on the compound
     if (radarDestr.t < 3 && !radarDestr.pending) {
       radarDestr.nextBoom -= dt;
@@ -1313,6 +1320,7 @@ function animate() {
   if (S.phase === 'launch') updateLaunch(dt);
   else if (S.phase === 'fly') updateFlight(dt);
   else if (S.phase === 'over') overCamT += dt;
+  if (S.phase === 'launch' || S.phase === 'fly') updateWorldStreaming();
 
   updateMissiles(dt);
   updateFighter(dt);

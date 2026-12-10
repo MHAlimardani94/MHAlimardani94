@@ -40,8 +40,16 @@ jobs:
           test -s site/assets/mission-theme.mp3
           grep -Fq "mission-theme.mp3?v=20261209-pc" site/audio.js
           grep -Fq "renderer.shadowMap.enabled = true" site/game.js
-          grep -Fq "const sx = 512;" site/world.js
+          grep -Fq "new THREE.LOD()" site/world.js
+          grep -Fq "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/park_sand/" site/world.js
+          grep -Fq "new Sky()" site/world.js
+          grep -Fq "loadMissionZone" site/game.js
+          grep -Fq 'const t="170"' site/vendor/three.module.min.js
+          test -f site/vendor/Sky.js
+          ! grep -R -E "MODEL_URL\.(desert|palm|mtnRidge|sky|truck|explosion)" site --include='*.js'
           grep -Fq "addCityFacadeDetails(world, city)" site/world.js
+          node --input-type=module --check < site/vendor/GLTFLoader.js
+          node --input-type=module --check < site/vendor/Sky.js
           node --input-type=module --check < site/game.js
           node --input-type=module --check < site/world.js
           node --input-type=module --check < site/audio.js
