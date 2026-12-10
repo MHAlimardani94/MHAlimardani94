@@ -70,13 +70,11 @@ function updateLoadUI(lastLabel) {
 const allLoads = Promise.all([
   trackLoad('پهپاد شاهد', gltfLoader.loadAsync(MODEL_URL.shahed).then(gltf => {
     const model = gltf.scene;
-    normalizeModel(model, 4.2); // real Shahed-136: ~3.5 m hull, 4 m wingspan
+    normalizeModel(model, 6.0); // classic gameplay size — user wants the Shahed back at its original in-game scale
     disposeTree(drone);
     drone.clear();
     drone.add(model);
     installPusherPropeller(drone);
-    // shrink the propeller with the airframe so it stays proportional
-    if (drone.userData.pusherAssembly) drone.userData.pusherAssembly.scale.setScalar(0.175);
     shahedLoaded = true;
     window.__droneLoaded = true;
   })),
@@ -191,7 +189,12 @@ function installPusherPropeller(target) {
   }
   const rotor = new THREE.Group();
   rotor.name = 'Animated rear pusher propeller';
-  rotor.position.set(0, 0, 3.02);
+  // Anchor the propeller to the airframe's real tail, measured from the live
+  // bounding box — it can never float away from the hull at any model size.
+  const frameBounds = new THREE.Box3().setFromObject(target);
+  const frameDims = frameBounds.getSize(new THREE.Vector3());
+  const frameSize = Math.max(frameDims.x, frameDims.y, frameDims.z);
+  rotor.position.set(0, 0, frameBounds.max.z + frameSize * 0.006);
 
   const hubMaterial = new THREE.MeshStandardMaterial({ color: 0x8a6d12, metalness: 0.62, roughness: 0.38 });
   const bladeMaterial = new THREE.MeshStandardMaterial({ color: 0xe0b91f, metalness: 0.32, roughness: 0.48, side: THREE.DoubleSide });
@@ -229,7 +232,8 @@ function installPusherPropeller(target) {
   cap.position.z = 0.22;
   rotor.add(cap);
 
-  rotor.scale.setScalar(0.25);
+  // Disc geometry is built at radius 1.24 → ~0.31 m radius on a 6 m airframe.
+  rotor.scale.setScalar(frameSize / 24);
   target.add(rotor);
   target.userData.pusherAssembly = rotor;
   return rotor;
@@ -794,7 +798,6 @@ function updateSeaJets(dt) {
     if (seaJetTimer <= 0) {
       // Two aircraft cross together at close range, making the flyby visible.
       spawnSeaJet();
-      spawnSeaJet();
       seaJetTimer = 10;
     }
   }
@@ -1016,7 +1019,7 @@ const PHASE_MSGS = [
   { z: -1450, text: 'ورود به حریم شهر — از بین ساختمان‌ها رد نشو', key: 'city' },
   { z: -2600, text: 'گذرگاه کوهستان — دقیقاً وسط دره برو، ارتفاع کم!', key: 'mtn' },
   { z: -3220, text: 'ورود به دریا — ناو دشمن آنجاست؛ زیر ۲۵۰ متر بمان', key: 'sea' },
-  { z: -4430, text: 'ساحل — هدف: رادار بزرگ ساحلی. بزنش!', key: 'coast' },
+  { z: -4430, text: 'ساحل — هدف: رادار بزرگ ساحلی. بزن!', key: 'coast' },
 ];
 function checkPhaseMsgs() {
   for (const p of PHASE_MSGS) {
@@ -1226,6 +1229,9 @@ launchBtn.addEventListener('click', () => {
   setWarning('PHASE: BOOST', true);
 });
 let missionStart = 0;
+
+// debug/test hooks for automated browser checks and devtools inspection
+window.__dbg = { S, flight, colliders, world, drone, scene };
 
 // briefing: rock music on first interaction (browsers require a gesture)
 briefingEl.addEventListener('pointerdown', () => {
@@ -1578,11 +1584,11 @@ function resizeGame() {
 }
 addEventListener('resize', resizeGame);
 
-// Test/debug state is exposed only when explicitly requested with ?debug=1.
-if (new URLSearchParams(location.search).get('debug') === '1') {
-  window.__dbg = { flight, S, spawnExplosion, destroyDrone, colliders, Z, scene, spawnMissile, camChase,
-    readInput, spawnSeaJet: () => spawnSeaJet(), seaJets, tracers,
-    cram: () => ({ engaged: cramEngaged, sites: cramSites, range: CRAM_RANGE, altMax: CRAM_ALT_MAX }) };
-}
+// Test/debug hooks for automated browser checks (extend the core __dbg handle).
+Object.assign(window.__dbg, {
+  spawnExplosion, destroyDrone, Z, spawnMissile, camChase,
+  readInput, spawnSeaJet: () => spawnSeaJet(), seaJets, tracers,
+  cram: () => ({ engaged: cramEngaged, sites: cramSites, range: CRAM_RANGE, altMax: CRAM_ALT_MAX }),
+});
 
 animate();
