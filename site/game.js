@@ -798,6 +798,7 @@ function updateSeaJets(dt) {
     if (seaJetTimer <= 0) {
       // Two aircraft cross together at close range, making the flyby visible.
       spawnSeaJet();
+      spawnSeaJet();
       seaJetTimer = 10;
     }
   }
@@ -1019,7 +1020,7 @@ const PHASE_MSGS = [
   { z: -1450, text: 'ورود به حریم شهر — از بین ساختمان‌ها رد نشو', key: 'city' },
   { z: -2600, text: 'گذرگاه کوهستان — دقیقاً وسط دره برو، ارتفاع کم!', key: 'mtn' },
   { z: -3220, text: 'ورود به دریا — ناو دشمن آنجاست؛ زیر ۲۵۰ متر بمان', key: 'sea' },
-  { z: -4430, text: 'ساحل — هدف: رادار بزرگ ساحلی. بزن!', key: 'coast' },
+  { z: -4430, text: 'ساحل — هدف: رادار بزرگ ساحلی. بزنش!', key: 'coast' },
 ];
 function checkPhaseMsgs() {
   for (const p of PHASE_MSGS) {
