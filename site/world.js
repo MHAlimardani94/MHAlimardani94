@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { MODEL_URL } from './assets.js';
 import { buildSpatialIndex } from './collision.mjs';
-import { terrainHeightAt, terrainRegionAt } from './terrain-height.mjs';
+import { terrainHeightAt, terrainRegionAt, shoreLineZ, southShoreZ, cityNorthZ, citySouthZ } from './terrain-height.mjs';
 import { Sky } from './vendor/Sky.js';
 export { checkCollision, mountainHeightAt } from './collision.mjs';
 
@@ -223,97 +223,61 @@ function addMountainOutcrops(world) {
   world.add(rocks);
 }
 
-function addCityFacadeDetails(world, city) {
-  city.updateMatrixWorld(true);
-  const windowGeometry = new THREE.BoxGeometry(1.35, 1.42, 0.09);
-  const darkWindows = [];
-  const warmWindows = [];
-  const roofUnits = [];
-  let seed = 0x4a119d;
-  const random = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  const helper = new THREE.Object3D();
-
-  function addWindow(x, y, z, rotationY) {
-    helper.position.set(x, y, z);
-    helper.rotation.set(0, rotationY, 0);
-    helper.scale.set(1, 1, 1);
-    helper.updateMatrix();
-    if (random() < 0.075) warmWindows.push(helper.matrix.clone());
-    else darkWindows.push(helper.matrix.clone());
+// One shared facade texture: a 7.2 m x 6.8 m tile (two floors, two window
+// columns) that every building geometry repeats over its UVs. Close-ups show
+// real windows and the far skyline is the exact same mesh — no GLB swap that
+// changes the city between distance bands.
+function createBuildingFacadeTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 256;
+  const c = cv.getContext('2d');
+  // neutral plaster base (per-building vertex colours tint it)
+  c.fillStyle = '#c6c1b4'; c.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 900; i++) {
+    const x = Math.random() * 256, y = Math.random() * 256;
+    c.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,250,0.05)' : 'rgba(70,62,52,0.06)';
+    c.fillRect(x, y, 2 + Math.random() * 10, 1 + Math.random() * 3);
   }
-
-  city.traverse(object => {
-    if (!object.isMesh || !object.geometry || !object.geometry.attributes.position) return;
-    object.castShadow = true;
-    object.receiveShadow = true;
-
-    const bounds = new THREE.Box3().setFromObject(object);
-    const size = bounds.getSize(new THREE.Vector3());
-    if (size.y < 20 || size.x < 22 || size.z < 22) return;
-    if (size.y > 170 || size.x > 260 || size.z > 260) return;
-
-    const min = bounds.min, max = bounds.max;
-    const floorStep = 3.65;
-    const windowStep = 5.35;
-    const firstFloor = min.y + 2.25;
-    const lastFloor = max.y - 1.2;
-    let floorIndex = 0;
-
-    for (let y = firstFloor; y < lastFloor && floorIndex < 44; y += floorStep, floorIndex++) {
-      for (let x = min.x + 3.0; x < max.x - 2.0; x += windowStep) {
-        addWindow(x, y, max.z + 0.12, 0);
-        addWindow(x, y, min.z - 0.12, Math.PI);
-      }
-      for (let z = min.z + 3.0; z < max.z - 2.0; z += windowStep) {
-        addWindow(max.x + 0.12, y, z, Math.PI / 2);
-        addWindow(min.x - 0.12, y, z, -Math.PI / 2);
-      }
-      if (darkWindows.length + warmWindows.length > 36000) break;
+  // two floors x two window columns per tile
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 2; col++) {
+      const x0 = 20 + col * 118, y0 = 26 + row * 122;
+      c.fillStyle = 'rgba(58,52,44,0.35)';
+      c.fillRect(x0 - 7, y0 - 7, 92, 84);
+      const glass = c.createLinearGradient(x0, y0, x0 + 78, y0 + 70);
+      glass.addColorStop(0, '#6d8896');
+      glass.addColorStop(0.5, '#46606e');
+      glass.addColorStop(1, '#31434e');
+      c.fillStyle = glass;
+      c.fillRect(x0, y0, 78, 70);
+      c.strokeStyle = 'rgba(226,220,208,0.9)';
+      c.lineWidth = 5;
+      c.strokeRect(x0 + 2.5, y0 + 2.5, 73, 65);
+      c.beginPath(); c.moveTo(x0 + 39, y0); c.lineTo(x0 + 39, y0 + 70);
+      c.moveTo(x0, y0 + 35); c.lineTo(x0 + 78, y0 + 35); c.stroke();
+      c.fillStyle = 'rgba(240,236,226,0.85)';
+      c.fillRect(x0 - 9, y0 + 72, 96, 7);
+      c.fillStyle = 'rgba(40,36,30,0.28)';
+      c.fillRect(x0 - 9, y0 + 79, 96, 6);
     }
-
-    // Small rooftop HVAC cabinets, one or two per sizeable building.
-    for (let i = 0; i < (size.x > 70 && size.z > 70 ? 2 : 1); i++) {
-      helper.position.set(
-        min.x + 4.0 + i * Math.min(8, size.x * 0.18),
-        max.y + 0.72,
-        min.z + 4.0 + i * Math.min(7, size.z * 0.16)
-      );
-      helper.rotation.set(0, random() * Math.PI * 2, 0);
-      helper.scale.set(1, 1, 1);
-      helper.updateMatrix();
-      roofUnits.push(helper.matrix.clone());
-    }
-  });
-
-  function makeInstances(name, geometry, material, matrices, castShadow = false) {
-    if (!matrices.length) return;
-    const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
-    mesh.name = name;
-    mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-    matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.castShadow = castShadow;
-    mesh.receiveShadow = true;
-    world.add(mesh);
   }
-
-  const glassMaterial = new THREE.MeshStandardMaterial({
-    color: 0x607a88, metalness: 0.42, roughness: 0.28,
-    emissive: 0x13232c, emissiveIntensity: 0.18,
-  });
-  const warmGlassMaterial = new THREE.MeshStandardMaterial({
-    color: 0xf0c77b, metalness: 0.08, roughness: 0.45,
-    emissive: 0x7c4c1b, emissiveIntensity: 0.18,
-  });
-  makeInstances('Building glass windows', windowGeometry, glassMaterial, darkWindows, false);
-  makeInstances('Warm lit building windows', windowGeometry, warmGlassMaterial, warmWindows, false);
-
-  const roofGeometry = new THREE.BoxGeometry(2.8, 1.3, 2.2);
-  const roofMaterial = new THREE.MeshStandardMaterial({ color: 0x6e7475, roughness: 0.88, metalness: 0.14 });
-  makeInstances('Rooftop HVAC details', roofGeometry, roofMaterial, roofUnits, true);
+  // floor separation bands + grime streaks
+  c.fillStyle = 'rgba(120,112,98,0.30)';
+  c.fillRect(0, 112, 256, 7);
+  c.fillRect(0, 236, 256, 7);
+  for (let i = 0; i < 26; i++) {
+    const x = Math.random() * 256, w = 3 + Math.random() * 9, h = 30 + Math.random() * 90;
+    const g = c.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, 'rgba(60,54,44,0.16)');
+    g.addColorStop(1, 'rgba(60,54,44,0)');
+    c.fillStyle = g;
+    c.save(); c.translate(x, Math.random() * 40); c.fillRect(0, 0, w, h); c.restore();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }
 
 function addCityRoadMarkings(world) {
@@ -424,20 +388,24 @@ function createTerrainTile(centerX, centerZ, width, depth, sx, sz) {
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
   geometry.computeVertexNormals();
   const colors = new Float32Array(count * 3);
-  const sand = new THREE.Color(0xc6a873), gravel = new THREE.Color(0x9b896d);
+  const sand = new THREE.Color(0xd4bc8f), gravel = new THREE.Color(0xa8987a);
   const rock = new THREE.Color(0x716b60), rockLight = new THREE.Color(0xa59a83);
   const coast = new THREE.Color(0xdac99f), asphalt = new THREE.Color(0x79786f);
-  const waterBed = new THREE.Color(0x4c6972), deepRock = new THREE.Color(0x5c554b);
+  const waterBed = new THREE.Color(0x4c6972), deepSea = new THREE.Color(0x2b4a5c);
+  const deepRock = new THREE.Color(0x5c554b);
   const sunRock = new THREE.Color(0xa89b83), normal = geometry.attributes.normal;
   const smooth01 = value => { const t = THREE.MathUtils.clamp(value,0,1); return t*t*(3-2*t); };
+  const wetSand = coast.clone().lerp(sand, 0.45);
   for (let i = 0; i < count; i++) {
     const x = centerX + positions[i*3], z = centerZ + positions[i*3+2], h = heights[i];
     const region = terrainRegionAt(x,z);
     const variation = 0.94 + 0.055*(0.5+0.5*Math.sin(x*0.0127+Math.sin(z*0.006)*2.4)*Math.cos(z*0.0113-x*0.004));
     const slope = 1-Math.max(0,Math.min(1,normal.getY(i)));
     let color;
-    if (region === 'sea') color = waterBed.clone();
-    else if (region === 'city') color = asphalt.clone();
+    if (region === 'sea') {
+      // depth-graded seabed: lighter shallows near the beach, darker open water
+      color = waterBed.clone().lerp(deepSea, smooth01((-h - 0.4) / 6.5));
+    } else if (region === 'city') color = asphalt.clone();
     else if (region === 'mountain') {
       const strata = 0.5+0.5*Math.sin(h*0.095+x*0.003+z*0.004);
       color = deepRock.clone().lerp(rock,0.28+strata*0.22);
@@ -449,12 +417,16 @@ function createTerrainTile(centerX, centerZ, width, depth, sx, sz) {
       color = sand.clone().lerp(gravel,0.12+patch*0.18);
       color.lerp(rock,Math.min(0.22,slope*0.7));
     }
-    if (z > -2820 && z < -2500) {
-      const mountainTone = deepRock.clone().lerp(rock,0.42+0.12*variation).lerp(rockLight,Math.min(0.22,slope*0.18+h/900));
-      color = asphalt.clone().lerp(mountainTone,smooth01((-z-2500)/320));
-    } else if (z <= -3070 && z > -3400) {
-      const mountainTone = deepRock.clone().lerp(rock,0.42+0.12*variation).lerp(rockLight,Math.min(0.22,slope*0.18+h/900));
-      color = mountainTone.lerp(waterBed,smooth01((-z-3070)/330));
+    // city fringe: asphalt blends out over ~140 m along the same wavy boundary
+    if (region !== 'city' && region !== 'sea') {
+      const cN = cityNorthZ(x), cS = citySouthZ(x);
+      const cityT = (1 - smooth01((z - (cN - 140)) / 155)) * smooth01((z - (cS - 140)) / 155);
+      color.lerp(asphalt, cityT * 0.85);
+    }
+    // wet-sand band hugging every wavy waterline (both shores), easing out
+    // over ~3 m of height so the beach fades into the terrain without a line
+    if (region !== 'city' && region !== 'sea' && h < 3.4 && h > 0.3) {
+      color.lerp(wetSand, (1 - smooth01((h - 0.5) / 2.9)) * 0.9);
     }
     color.multiplyScalar(variation);
     colors[i*3]=color.r; colors[i*3+1]=color.g; colors[i*3+2]=color.b;
@@ -464,7 +436,10 @@ function createTerrainTile(centerX, centerZ, width, depth, sx, sz) {
   let active=-1, groupStart=0;
   for (let iz=0;iz<sz;iz++) {
     const rowZ=centerZ-depth/2+((iz+0.5)/sz)*depth;
-    const material=terrainMaterialIndex(terrainRegionAt(centerX,rowZ));
+    const rowRegion=terrainRegionAt(centerX,rowZ);
+    const rowHeight=terrainHeightAt(centerX,rowZ);
+    // beach strips at the wavy waterline read as sand even in mountain rows
+    const material=(rowRegion==='mountain'&&rowHeight<2.6)?4:terrainMaterialIndex(rowRegion);
     if (material!==active) {
       if (active>=0) geometry.addGroup(groupStart,iz*sx*6-groupStart,active);
       active=material; groupStart=iz*sx*6;
@@ -498,23 +473,43 @@ function createMissionTerrain() {
 function createAtmosphericEnvironment(scene) {
   const sky=new Sky();
   sky.name='Atmospheric sky — Rayleigh and Mie scattering';
-  sky.scale.setScalar(450000);
+  // Must stay inside the camera far plane (9000) or the sky box is clipped
+  // away entirely and only the flat background colour remains.
+  sky.scale.setScalar(8200);
   const uniforms=sky.material.uniforms;
-  uniforms.turbidity.value=7.2; uniforms.rayleigh.value=2.1;
-  uniforms.mieCoefficient.value=0.005; uniforms.mieDirectionalG.value=0.82;
-  uniforms.sunPosition.value.copy(new THREE.Vector3(-0.42,0.78,-0.46).normalize());
+  // The Sky shader runs through ACES via <tonemapping_fragment>, which pushes
+  // its bright HDR blue to a washed pastel white. Opt the sky out of tone
+  // mapping so the raw Rayleigh blue survives (everything else keeps ACES).
+  sky.material.toneMapped=false;
+  // The raw Rayleigh radiance near the horizon exceeds 1.0 by far and clips
+  // to white on screen. Scale the sky output down so the band the flight
+  // camera actually sees (0-25° elevation) lands in display range as blue.
+  sky.material.fragmentShader = 'uniform float skyGain;\n' +
+    sky.material.fragmentShader.replace(
+      'gl_FragColor = vec4( retColor, 1.0 );',
+      // gain + blue grade: deepen saturation so the low-elevation band the
+      // flight camera actually sees reads as sky blue, not slate gray
+      'retColor = pow(retColor * skyGain, vec3(1.25, 1.08, 0.92)) * vec3(0.85, 0.95, 1.25);' +
+      'gl_FragColor = vec4( retColor, 1.0 );'
+    );
+  sky.material.uniforms.skyGain = { value: 0.42 };
+  sky.material.needsUpdate = true;
+  uniforms.turbidity.value=1.2; uniforms.rayleigh.value=6.0;
+  uniforms.mieCoefficient.value=0.003; uniforms.mieDirectionalG.value=0.8;
+  // lowish sun (~28°) behind the launch site: the anti-solar sky the player
+  // flies into stays rich blue instead of a washed white haze band
+  uniforms.sunPosition.value.copy(new THREE.Vector3(0.45,0.35,0.5).normalize());
   scene.add(sky);
-  // GLSL3 (WebGL2): explicit `out vec4` output — three.js r163+ is WebGL2-only,
-  // so no legacy gl_FragColor compatibility path is needed anymore.
+  // GLSL1 shader (varying/gl_FragColor) — proven to compile on every driver
+  // this game ships to; three.js still accepts it on its WebGL2 context.
   const cloudMaterial=new THREE.ShaderMaterial({
-    glslVersion:THREE.GLSL3,
-    uniforms:{cloudBase:{value:500.0},cloudThickness:{value:520.0},cloudDensity:{value:0.58}},
+    uniforms:{cloudBase:{value:520.0},cloudThickness:{value:420.0},cloudDensity:{value:0.58}},
     vertexShader:`
-      out vec3 vWorldPosition;
+      varying vec3 vWorldPosition;
       void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vWorldPosition=wp.xyz; gl_Position=projectionMatrix*viewMatrix*wp; }
     `,
     fragmentShader:`
-      in vec3 vWorldPosition;
+      varying vec3 vWorldPosition;
       uniform float cloudBase; uniform float cloudThickness; uniform float cloudDensity;
       float hash31(vec3 p){p=fract(p*0.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
       float noise3(vec3 p){
@@ -524,7 +519,6 @@ function createAtmosphericEnvironment(scene) {
           mix(mix(hash31(i+vec3(0.,0.,1.)),hash31(i+vec3(1.,0.,1.)),f.x),mix(hash31(i+vec3(0.,1.,1.)),hash31(i+vec3(1.,1.,1.)),f.x),f.y),f.z);
       }
       float fbm(vec3 p){float v=0.,a=0.5;for(int i=0;i<3;i++){v+=noise3(p)*a;p*=2.03;a*=0.5;}return v;}
-      out vec4 outColor;
       void main(){
         vec3 ray=normalize(vWorldPosition-cameraPosition);
         float rayLength=length(vWorldPosition-cameraPosition),stepLength=rayLength/18.0;
@@ -536,7 +530,7 @@ function createAtmosphericEnvironment(scene) {
             vec3 q=point*0.0021;
             float broad=fbm(q),detail=fbm(q*2.7+vec3(13.,4.,7.));
             float vertical=smoothstep(0.,0.18,h)*(1.-smoothstep(0.68,1.,h));
-            float density=smoothstep(0.49,0.72,broad+detail*0.18)*vertical*cloudDensity;
+            float density=smoothstep(0.55,0.78,broad+detail*0.18)*vertical*cloudDensity;
             float sampleAlpha=density*0.105;
             vec3 lit=mix(vec3(0.62,0.68,0.73),vec3(0.97,0.985,1.0),clamp(h+0.25,0.,1.));
             accumulated+=lit*sampleAlpha*transmittance;
@@ -544,7 +538,7 @@ function createAtmosphericEnvironment(scene) {
           }
         }
         float alpha=1.-transmittance;if(alpha<0.012)discard;
-        outColor=vec4(accumulated/max(alpha,0.001),alpha*0.76);
+        gl_FragColor=vec4(accumulated/max(alpha,0.001),alpha*0.5);
       }
     `,
     side:THREE.BackSide,transparent:true,depthWrite:false,depthTest:true,
@@ -583,7 +577,8 @@ function addTerrainStones(world) {
     helper.updateMatrix();
     stones.setMatrixAt(placed, helper.matrix);
     const shade = 0.72 + random() * 0.28;
-    color.setRGB(shade, shade * (0.97 + random() * 0.04), shade * (0.9 + random() * 0.08));
+    // warm sand-rock tone instead of chalky white specks
+    color.setRGB(shade * 0.88, shade * 0.76, shade * 0.56);
     stones.setColorAt(placed, color);
     placed++;
   }
@@ -604,10 +599,11 @@ export function buildWorld(scene) {
   scene.fog = new THREE.Fog(0xa9c6e4, 700, 4200);
   createAtmosphericEnvironment(scene);
 
-  const hemi = new THREE.HemisphereLight(0xbfd8f2, 0x8a7a55, 0.95);
+  const hemi = new THREE.HemisphereLight(0xbfd8f2, 0x8a7a55, 1.12);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff2d9, 2.0);
-  sun.position.set(-720, 1280, -520);
+  const sun = new THREE.DirectionalLight(0xfff2d9, 2.6);
+  sun.position.set(560, 460, 620); // low sun behind-right: long shadows, blue
+  // sky ahead, and the city faces we fly towards stay softly lit
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.camera.near = 1;
@@ -628,14 +624,9 @@ export function buildWorld(scene) {
   addTerrainStones(world);
   addMountainOutcrops(world);
 
-  // city asphalt pad
-  const cityPad = new THREE.Mesh(
-    new THREE.PlaneGeometry(1100, Math.abs(Z.CITY_END - Z.CITY_START) + 100),
-    new THREE.MeshLambertMaterial({ color: 0x6f6f68 })
-  );
-  cityPad.rotation.x = -Math.PI / 2;
-  cityPad.position.set(0, 0.15, (Z.CITY_START + Z.CITY_END) / 2);
-  world.add(cityPad);
+  // The city ground is painted into the terrain itself (asphalt vertex colours
+  // with wavy blended edges), so there is no hard pad seam at the city/desert
+  // boundary. Roads and lane markings stay as thin overlays.
 
   // roads
   const roadMat = new THREE.MeshLambertMaterial({ color: 0x4c4c48 });
@@ -653,14 +644,63 @@ export function buildWorld(scene) {
   }
   addCityRoadMarkings(world);
 
-  // sea
+  // sea — extended well past both wavy shorelines so the plane edges always
+  // hide under the terrain shelf; the visible waterline is the intersection
+  // of the water plane with the terrain height field.
   const sea = new THREE.Mesh(
-    new THREE.PlaneGeometry(Z.MAP_XHALF * 2, Math.abs(Z.SEA_END - Z.SEA_START)),
+    new THREE.PlaneGeometry(Z.MAP_XHALF * 2, 1660),
     new THREE.MeshStandardMaterial({ color: 0x1d5e8f, roughness: 0.24, metalness: 0.16 })
   );
   sea.rotation.x = -Math.PI / 2;
-  sea.position.set(0, 0.4, (Z.SEA_START + Z.SEA_END) / 2);
+  sea.position.set(0, 0.4, -3900);
   world.add(sea);
+
+  // Foam strips that follow the wavy shorelines: thin white bands built by
+  // sampling where the terrain crosses the water plane, so they hug the beach
+  // instead of a straight line.
+  const foamMat = new THREE.MeshBasicMaterial({ color: 0xeef6f7, transparent: true, opacity: 0.36, depthWrite: false, side: THREE.DoubleSide });
+  function buildFoamStrip(findWaterline) {
+    const verts = [];
+    const idx = [];
+    let row = 0;
+    for (let fx = -Z.MAP_XHALF; fx <= Z.MAP_XHALF; fx += 36) {
+      const wl = findWaterline(fx);
+      verts.push(fx, 0.45, wl[0], fx, 0.45, wl[1]);
+      if (row > 0) {
+        const a = (row - 1) * 2;
+        idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+      row++;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    g.setIndex(idx);
+    return g;
+  }
+  const waterlineNorth = fx => {
+    // terrain rises northward: land side is z > waterline
+    let lo = shoreLineZ(fx) - 420, hi = shoreLineZ(fx) + 80;
+    for (let it = 0; it < 14; it++) {
+      const mid = (lo + hi) / 2;
+      if (terrainHeightAt(fx, mid) > 0.42) hi = mid; else lo = mid;
+    }
+    const wl = (lo + hi) / 2;
+    return [wl - 30, wl + 2];
+  };
+  const waterlineSouth = fx => {
+    // terrain rises southward: land side is z < waterline
+    let lo = southShoreZ(fx) - 80, hi = southShoreZ(fx) + 420;
+    for (let it = 0; it < 14; it++) {
+      const mid = (lo + hi) / 2;
+      if (terrainHeightAt(fx, mid) > 0.42) lo = mid; else hi = mid;
+    }
+    const wl = (lo + hi) / 2;
+    return [wl - 2, wl + 30];
+  };
+  const foamN = new THREE.Mesh(buildFoamStrip(waterlineNorth), foamMat);
+  foamN.name = 'Shoreline foam strip north'; foamN.renderOrder = 2; world.add(foamN);
+  const foamS = new THREE.Mesh(buildFoamStrip(waterlineSouth), foamMat);
+  foamS.name = 'Shoreline foam strip south'; foamS.renderOrder = 2; world.add(foamS);
 
   // The beach is part of the continuous terrain mesh; no flat overlay is used.
 
@@ -670,7 +710,7 @@ export function buildWorld(scene) {
     const w = 60 + Math.random() * 160;
     const line = new THREE.Mesh(new THREE.PlaneGeometry(w, 3 + Math.random() * 5), shimmerMat);
     line.rotation.x = -Math.PI / 2;
-    line.position.set((Math.random() - 0.5) * 2400, 0.5, Z.SEA_START + Math.random() * (Z.SEA_END - Z.SEA_START));
+    line.position.set((Math.random() - 0.5) * 2400, 0.5, -4540 + Math.random() * 1400);
     world.add(line);
   }
 
@@ -696,15 +736,27 @@ export function buildWorld(scene) {
     c.fillRect(0, 160, 256, 96);
     return new THREE.CanvasTexture(cv);
   })();
-  for (let i = 0; i < 24; i++) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: cloudTex, transparent: true, opacity: 0.45 + Math.random() * 0.35,
-      depthWrite: false, fog: false,
-    }));
-    const s = 280 + Math.random() * 460;
-    sp.scale.set(s, s * (0.32 + Math.random() * 0.2), 1);
-    sp.position.set((Math.random() - 0.5) * 5000, 470 + Math.random() * 340, Z.MAP_ZMIN + Math.random() * Math.abs(Z.MAP_ZMIN - Z.MAP_ZMAX));
-    world.add(sp);
+  // cumulus clusters placed OFF the flight corridor, so the sky straight
+  // ahead stays blue while soft puffs fill the flanks. Puffs stay small
+  // (200-360 m) so a cluster reads as one distinct cloud, never a white sheet.
+  const cloudClusters = [
+    [-1800, -700], [2150, -2100], [-2500, -3350], [1750, -4100],
+  ];
+  for (const [ccx, ccz] of cloudClusters) {
+    for (let p = 0; p < 3; p++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: cloudTex, transparent: true, opacity: 0.3 + Math.random() * 0.25,
+        depthWrite: false, fog: false,
+      }));
+      const s = 200 + Math.random() * 160;
+      sp.scale.set(s, s * (0.42 + Math.random() * 0.16), 1);
+      sp.position.set(
+        ccx + (Math.random() - 0.5) * 900,
+        800 + Math.random() * 380,
+        ccz + (Math.random() - 0.5) * 900
+      );
+      world.add(sp);
+    }
   }
 
   // ---------------- launcher truck ----------------
@@ -779,8 +831,19 @@ export function buildWorld(scene) {
     const z = Z.LAUNCH - 200 - Math.random() * 1100;
     addPalm((Math.random() - 0.5) * 900, z);
   }
-  // oasis near desert edge
-  const oasis = new THREE.Mesh(new THREE.CircleGeometry(90, 20), new THREE.MeshLambertMaterial({ color: 0x2f7a4f }));
+  // oasis near desert edge — soft radial edge instead of a hard green disc
+  const oasisTex = (() => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    const c = cv.getContext('2d');
+    const g = c.createRadialGradient(64, 64, 8, 64, 64, 64);
+    g.addColorStop(0, 'rgba(47,122,79,0.95)');
+    g.addColorStop(0.62, 'rgba(58,118,74,0.75)');
+    g.addColorStop(1, 'rgba(94,120,64,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(cv);
+  })();
+  oasisTex.colorSpace = THREE.SRGBColorSpace;
+  const oasis = new THREE.Mesh(new THREE.CircleGeometry(110, 24), new THREE.MeshLambertMaterial({ map: oasisTex, transparent: true, depthWrite: false }));
   oasis.rotation.x = -Math.PI / 2; oasis.position.set(-320, terrainHeightAt(-320, -1100) + 0.12, -1100); world.add(oasis);
   for (let i = 0; i < 14; i++) addPalm(-320 + (Math.random() - 0.5) * 150, -1100 + (Math.random() - 0.5) * 150);
   // palms on coast
@@ -799,8 +862,14 @@ export function buildWorld(scene) {
     world.add(rock);
   }
 
-  // ---------------- city buildings (taller skyline) ----------------
+  // ---------------- city buildings (shared facade texture) ----------------
+  // The procedural city below is the single source of truth: the same
+  // textured buildings show far (skyline) and near (windows), so there is no
+  // GLB swap that changes the city between distance bands.
   const bColors = [0xb8b2a6, 0xa8a094, 0xc4b8a0, 0x8f9196, 0x9aa3a8, 0xb0a184];
+  const facadeTexture = createBuildingFacadeTexture();
+  const facadeMaterial = new THREE.MeshLambertMaterial({ map: facadeTexture, vertexColors: true });
+  const roofMaterial = new THREE.MeshLambertMaterial({ color: 0x9a938a, vertexColors: true });
   for (let bx = -450; bx <= 450; bx += 90) {
     for (let bz = Z.CITY_START - 150; bz > Z.CITY_END + 100; bz -= 150) {
       if (Math.abs(bx) < 40) continue; // leave a main avenue
@@ -811,12 +880,30 @@ export function buildWorld(scene) {
       const h = tier < 0.12 ? 120 + Math.random() * 70
               : tier < 0.38 ? 65 + Math.random() * 55
               : 30 + Math.random() * 35;
-      const b = new THREE.Mesh(
-        new THREE.BoxGeometry(w, h, d),
-        new THREE.MeshLambertMaterial({ color: bColors[Math.floor(Math.random() * bColors.length)] })
-      );
+      const geo = new THREE.BoxGeometry(w, h, d);
+      // repeat the 7.2 m x 6.8 m facade tile across each side; roofs stay plain
+      const uv = geo.attributes.uv;
+      const faceRepeat = [
+        [d / 7.2, h / 6.8], [d / 7.2, h / 6.8],
+        [0.25, 0.25], [0.25, 0.25],
+        [w / 7.2, h / 6.8], [w / 7.2, h / 6.8],
+      ];
+      for (let f = 0; f < 6; f++) {
+        for (let v = 0; v < 4; v++) {
+          const i = f * 4 + v;
+          uv.setXY(i, uv.getX(i) * faceRepeat[f][0], uv.getY(i) * faceRepeat[f][1]);
+        }
+      }
+      // per-building tint via a shared vertex-colour attribute
+      const tint = new THREE.Color(bColors[Math.floor(Math.random() * bColors.length)]);
+      tint.multiplyScalar(0.9 + Math.random() * 0.18);
+      const tintArray = new Float32Array(24 * 3);
+      for (let v = 0; v < 24; v++) { tintArray[v * 3] = tint.r; tintArray[v * 3 + 1] = tint.g; tintArray[v * 3 + 2] = tint.b; }
+      geo.setAttribute('color', new THREE.BufferAttribute(tintArray, 3));
+      const b = new THREE.Mesh(geo, [facadeMaterial, facadeMaterial, roofMaterial, roofMaterial, facadeMaterial, facadeMaterial]);
       b.position.set(bx + (Math.random() - 0.5) * 30, h / 2, bz + (Math.random() - 0.5) * 40);
       b.userData.isProcBuilding = true;
+      b.castShadow = true; b.receiveShadow = true;
       world.add(b);
       colliders.buildings.push({ x: b.position.x, z: b.position.z, hw: w / 2 + 2, hd: d / 2 + 2, h: h + 2 });
       // rooftop details: mechanical box + antenna mast on tall buildings
@@ -1056,66 +1143,12 @@ export async function enhanceWorld(world, colliders, launcher, zone = 'initial')
   // No separate GLB terrain slabs are placed here, so no hard texture seam remains.
 
   if (zone === 'city') {
-  // ---- low-poly city replaces procedural buildings ----
-  jobs.push(gltfLoader.loadAsync(MODEL_URL.city).then(gltf => {
-    const city = gltf.scene;
-    const box = new THREE.Box3().setFromObject(city);
-    const size = box.getSize(new THREE.Vector3());
-    city.scale.set(1100 / Math.max(size.x, 1), 150 / Math.max(size.y, 1), 1250 / Math.max(size.z, 1));
-    const box2 = new THREE.Box3().setFromObject(city);
-    const center = box2.getCenter(new THREE.Vector3());
-    city.position.set(-center.x, -box2.min.y, (Z.CITY_START + Z.CITY_END) / 2 - center.z);
-    world.add(city);
-    addCityFacadeDetails(world, city);
-    // remove procedural buildings + tower
-    for (const o of world.children.filter(o => o.userData.isProcBuilding)) world.remove(o);
-    // rebuild building colliders from the city voxel grid —
-    // bounds taken from the REAL placed model so every visible building is solid
-    city.updateMatrixWorld(true);
-    const boxW = new THREE.Box3().setFromObject(city);
-    const CELL = 40;
-    const x0 = boxW.min.x, zTop = boxW.max.z;
-    const nx = Math.ceil((boxW.max.x - boxW.min.x) / CELL), nz = Math.ceil((boxW.max.z - boxW.min.z) / CELL);
-    const heights = new Float32Array(nx * nz);
-    const tri = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-    city.traverse(o => {
-      if (!o.isMesh || !o.geometry.attributes.position) return;
-      const pos = o.geometry.attributes.position;
-      const idx = o.geometry.index;
-      const n = idx ? idx.count : pos.count;
-      for (let i = 0; i < n; i += 3) {
-        const a = idx ? idx.getX(i) : i, b = idx ? idx.getX(i + 1) : i + 1, c = idx ? idx.getX(i + 2) : i + 2;
-        tri[0].fromBufferAttribute(pos, a).applyMatrix4(o.matrixWorld);
-        tri[1].fromBufferAttribute(pos, b).applyMatrix4(o.matrixWorld);
-        tri[2].fromBufferAttribute(pos, c).applyMatrix4(o.matrixWorld);
-        let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9, maxy = -1e9;
-        for (const t of tri) {
-          minx = Math.min(minx, t.x); maxx = Math.max(maxx, t.x);
-          minz = Math.min(minz, t.z); maxz = Math.max(maxz, t.z);
-          maxy = Math.max(maxy, t.y);
-        }
-        const ix0 = Math.max(0, Math.floor((minx - x0) / CELL)), ix1 = Math.min(nx - 1, Math.floor((maxx - x0) / CELL));
-        const iz0 = Math.max(0, Math.floor((zTop - maxz) / CELL)), iz1 = Math.min(nz - 1, Math.floor((zTop - minz) / CELL));
-        for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
-          const k = iz * nx + ix;
-          if (maxy > heights[k]) heights[k] = maxy;
-        }
-      }
-    });
-    const collidersOut = [];
-    for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
-      const h = heights[iz * nx + ix];
-      if (h < 8) continue;
-      const cx = x0 + ix * CELL + CELL / 2;
-      const cz = zTop - iz * CELL - CELL / 2;
-      collidersOut.push({ x: cx, z: cz, hw: CELL / 2, hd: CELL / 2, h: h + 2 });
-    }
-    window.__cityColliderCount = collidersOut.length;
-    colliders.buildings = collidersOut;
-    window.__cityLoaded = true;
-  }).catch(e => console.warn('city model failed:', e)));
-
-
+  // The procedural facade city built in buildWorld() is the only city: the
+  // same buildings show far and near. The old low-poly city GLB — which used
+  // to swap in a different, shorter town when the player approached — is gone
+  // for good. Building colliders were generated from those same meshes.
+  window.__cityLoaded = true;
+  window.__cityColliderCount = colliders.buildings.length;
   }
 
   if (zone === 'sea') {
