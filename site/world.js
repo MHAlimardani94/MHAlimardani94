@@ -481,12 +481,12 @@ function createMissionTerrain() {
   for (let tz=0;tz<4;tz++) for (let tx=0;tx<2;tx++) {
     const centerX=-Z.MAP_XHALF+(tx+0.5)*tileWidth, centerZ=Z.MAP_ZMIN+(tz+0.5)*tileDepth;
     const lod=new THREE.LOD();
-    lod.name=\`Terrain LOD tile \${tx}-\${tz}\`;
+    lod.name=`Terrain LOD tile ${tx}-${tz}`;
     lod.position.set(centerX,0,centerZ); lod.userData.isMissionTerrain=true;
     for (const level of levels) {
       const geometry=createTerrainTile(centerX,centerZ,tileWidth,tileDepth,level.segments,level.segments);
       const mesh=new THREE.Mesh(geometry,terrainMaterials);
-      mesh.name=\`Terrain mesh \${level.segments}x\${level.segments}\`;
+      mesh.name=`Terrain mesh ${level.segments}x${level.segments}`;
       mesh.receiveShadow=true; mesh.frustumCulled=true;
       lod.addLevel(mesh,level.distance);
     }
@@ -505,11 +505,11 @@ function createAtmosphericEnvironment(scene) {
   scene.add(sky);
   const cloudMaterial=new THREE.ShaderMaterial({
     uniforms:{cloudBase:{value:500.0},cloudThickness:{value:520.0},cloudDensity:{value:0.58}},
-    vertexShader:\`
+    vertexShader:`
       varying vec3 vWorldPosition;
       void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vWorldPosition=wp.xyz; gl_Position=projectionMatrix*viewMatrix*wp; }
-    \`,
-    fragmentShader:\`
+    `,
+    fragmentShader:`
       varying vec3 vWorldPosition;
       uniform float cloudBase; uniform float cloudThickness; uniform float cloudDensity;
       float hash31(vec3 p){p=fract(p*0.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
@@ -541,7 +541,7 @@ function createAtmosphericEnvironment(scene) {
         float alpha=1.-transmittance;if(alpha<0.012)discard;
         gl_FragColor=vec4(accumulated/max(alpha,0.001),alpha*0.76);
       }
-    \`,
+    `,
     side:THREE.BackSide,transparent:true,depthWrite:false,depthTest:true,
   });
   const volume=new THREE.Mesh(new THREE.SphereGeometry(4400,40,28),cloudMaterial);
