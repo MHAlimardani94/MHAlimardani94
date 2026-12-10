@@ -483,13 +483,14 @@ function createMissionTerrain() {
     const lod=new THREE.LOD();
     lod.name=`Terrain LOD tile ${tx}-${tz}`;
     lod.position.set(centerX,0,centerZ); lod.userData.isMissionTerrain=true;
-    for (const level of levels) {
+    levels.forEach((level, levelIndex) => {
       const geometry=createTerrainTile(centerX,centerZ,tileWidth,tileDepth,level.segments,level.segments);
       const mesh=new THREE.Mesh(geometry,terrainMaterials);
-      mesh.name=`Terrain mesh ${level.segments}x${level.segments}`;
+      mesh.name=`Terrain tile ${tx}-${tz} LOD${levelIndex} (${level.segments}x${level.segments})`;
+      mesh.userData={tileX:tx,tileZ:tz,lodLevel:levelIndex,segments:level.segments};
       mesh.receiveShadow=true; mesh.frustumCulled=true;
       lod.addLevel(mesh,level.distance);
-    }
+    });
     terrain.add(lod);
   }
   return terrain;
@@ -503,14 +504,17 @@ function createAtmosphericEnvironment(scene) {
   uniforms.mieCoefficient.value=0.005; uniforms.mieDirectionalG.value=0.82;
   uniforms.sunPosition.value.copy(new THREE.Vector3(-0.42,0.78,-0.46).normalize());
   scene.add(sky);
+  // GLSL3 (WebGL2): explicit `out vec4` output — three.js r163+ is WebGL2-only,
+  // so no legacy gl_FragColor compatibility path is needed anymore.
   const cloudMaterial=new THREE.ShaderMaterial({
+    glslVersion:THREE.GLSL3,
     uniforms:{cloudBase:{value:500.0},cloudThickness:{value:520.0},cloudDensity:{value:0.58}},
     vertexShader:`
-      varying vec3 vWorldPosition;
+      out vec3 vWorldPosition;
       void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vWorldPosition=wp.xyz; gl_Position=projectionMatrix*viewMatrix*wp; }
     `,
     fragmentShader:`
-      varying vec3 vWorldPosition;
+      in vec3 vWorldPosition;
       uniform float cloudBase; uniform float cloudThickness; uniform float cloudDensity;
       float hash31(vec3 p){p=fract(p*0.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
       float noise3(vec3 p){
@@ -520,6 +524,7 @@ function createAtmosphericEnvironment(scene) {
           mix(mix(hash31(i+vec3(0.,0.,1.)),hash31(i+vec3(1.,0.,1.)),f.x),mix(hash31(i+vec3(0.,1.,1.)),hash31(i+vec3(1.,1.,1.)),f.x),f.y),f.z);
       }
       float fbm(vec3 p){float v=0.,a=0.5;for(int i=0;i<3;i++){v+=noise3(p)*a;p*=2.03;a*=0.5;}return v;}
+      out vec4 outColor;
       void main(){
         vec3 ray=normalize(vWorldPosition-cameraPosition);
         float rayLength=length(vWorldPosition-cameraPosition),stepLength=rayLength/18.0;
@@ -539,7 +544,7 @@ function createAtmosphericEnvironment(scene) {
           }
         }
         float alpha=1.-transmittance;if(alpha<0.012)discard;
-        gl_FragColor=vec4(accumulated/max(alpha,0.001),alpha*0.76);
+        outColor=vec4(accumulated/max(alpha,0.001),alpha*0.76);
       }
     `,
     side:THREE.BackSide,transparent:true,depthWrite:false,depthTest:true,
