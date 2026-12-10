@@ -4,6 +4,7 @@ import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { MODEL_URL } from './assets.js';
 import { buildSpatialIndex } from './collision.mjs';
 import { terrainHeightAt, terrainRegionAt } from './terrain-height.mjs';
+import { Sky } from './vendor/Sky.js';
 export { checkCollision, mountainHeightAt } from './collision.mjs';
 
 export const Z = {
@@ -348,137 +349,207 @@ function addCityRoadMarkings(world) {
   world.add(markings);
 }
 
-function createMissionTerrain() {
-  const sx = 512;
-  const sz = 540;
-  const cols = sx + 1;
-  const rows = sz + 1;
-  const count = cols * rows;
+const TERRAIN_TEXTURES = {
+  sand: {
+    color: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/park_sand/park_sand_diff_1k.jpg',
+    normal: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/park_sand/park_sand_nor_gl_1k.jpg',
+    roughness: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/park_sand/park_sand_rough_1k.jpg',
+  },
+  rock: {
+    color: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_trail/rocky_trail_diff_1k.jpg',
+    normal: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_trail/rocky_trail_nor_gl_1k.jpg',
+    roughness: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_trail/rocky_trail_rough_1k.jpg',
+  },
+};
+function createTerrainMaterials() {
+  const loader = new THREE.TextureLoader().setCrossOrigin('anonymous');
+  const load = (url, srgb = false) => {
+    const texture = loader.load(url, undefined, undefined, error => {
+      console.warn('Terrain texture failed; procedural vertex-colour fallback remains active:', url, error);
+    });
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = 4;
+    if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  };
+  const ground = set => new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: load(set.color, true),
+    normalMap: load(set.normal),
+    roughnessMap: load(set.roughness),
+    normalScale: new THREE.Vector2(0.72, 0.72),
+    vertexColors: true, roughness: 0.98, metalness: 0,
+  });
+  return [
+    ground(TERRAIN_TEXTURES.sand),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.96, metalness: 0.02 }),
+    ground(TERRAIN_TEXTURES.rock),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.8, metalness: 0.04 }),
+    ground(TERRAIN_TEXTURES.sand),
+  ];
+}
+const terrainMaterials = createTerrainMaterials();
+function terrainMaterialIndex(region) {
+  if (region === 'city') return 1;
+  if (region === 'mountain') return 2;
+  if (region === 'sea') return 3;
+  if (region === 'coast') return 4;
+  return 0;
+}
+function createTerrainTile(centerX, centerZ, width, depth, sx, sz) {
+  const cols = sx + 1, count = cols * (sz + 1);
   const positions = new Float32Array(count * 3);
   const uvs = new Float32Array(count * 2);
   const indices = new Uint32Array(sx * sz * 6);
-  const vertexHeights = new Float32Array(count);
+  const heights = new Float32Array(count);
   let p = 0, uv = 0;
-
   for (let iz = 0; iz <= sz; iz++) {
-    const z = Z.MAP_ZMIN + (iz / sz) * (Z.MAP_ZMAX - Z.MAP_ZMIN);
+    const localZ = -depth / 2 + (iz / sz) * depth, worldZ = centerZ + localZ;
     for (let ix = 0; ix <= sx; ix++) {
-      const x = -Z.MAP_XHALF + (ix / sx) * Z.MAP_XHALF * 2;
-      const y = terrainHeightAt(x, z);
-      const index = iz * cols + ix;
-      positions[p++] = x;
-      positions[p++] = y;
-      positions[p++] = z;
-      vertexHeights[index] = y;
-      uvs[uv++] = ix / sx;
-      uvs[uv++] = iz / sz;
+      const localX = -width / 2 + (ix / sx) * width, worldX = centerX + localX;
+      const i = iz * cols + ix, y = terrainHeightAt(worldX, worldZ);
+      positions[p++] = localX; positions[p++] = y; positions[p++] = localZ;
+      heights[i] = y; uvs[uv++] = worldX / 38; uvs[uv++] = worldZ / 38;
     }
   }
-
   let k = 0;
-  for (let iz = 0; iz < sz; iz++) {
-    for (let ix = 0; ix < sx; ix++) {
-      const a = iz * cols + ix;
-      const b = a + 1;
-      const c = a + cols;
-      const d = c + 1;
-      // Winding order points the face normals upward.
-      indices[k++] = a; indices[k++] = c; indices[k++] = b;
-      indices[k++] = b; indices[k++] = c; indices[k++] = d;
-    }
+  for (let iz = 0; iz < sz; iz++) for (let ix = 0; ix < sx; ix++) {
+    const a = iz * cols + ix, b = a + 1, c = a + cols, d = c + 1;
+    indices[k++] = a; indices[k++] = c; indices[k++] = b;
+    indices[k++] = b; indices[k++] = c; indices[k++] = d;
   }
-
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
   geometry.computeVertexNormals();
-
   const colors = new Float32Array(count * 3);
-  const sand = new THREE.Color(0xc6a873);
-  const gravel = new THREE.Color(0x9b896d);
-  const rock = new THREE.Color(0x716b60);
-  const rockLight = new THREE.Color(0xa59a83);
-  const coast = new THREE.Color(0xdac99f);
-  const asphalt = new THREE.Color(0x79786f);
-  const waterBed = new THREE.Color(0x4c6972);
-  const deepRock = new THREE.Color(0x5c554b);
-  const sunRock = new THREE.Color(0xa89b83);
-  const normal = geometry.attributes.normal;
-  const smooth01 = value => {
-    const t = THREE.MathUtils.clamp(value, 0, 1);
-    return t * t * (3 - 2 * t);
-  };
-
+  const sand = new THREE.Color(0xc6a873), gravel = new THREE.Color(0x9b896d);
+  const rock = new THREE.Color(0x716b60), rockLight = new THREE.Color(0xa59a83);
+  const coast = new THREE.Color(0xdac99f), asphalt = new THREE.Color(0x79786f);
+  const waterBed = new THREE.Color(0x4c6972), deepRock = new THREE.Color(0x5c554b);
+  const sunRock = new THREE.Color(0xa89b83), normal = geometry.attributes.normal;
+  const smooth01 = value => { const t = THREE.MathUtils.clamp(value,0,1); return t*t*(3-2*t); };
   for (let i = 0; i < count; i++) {
-    const x = positions[i * 3];
-    const z = positions[i * 3 + 2];
-    const h = vertexHeights[i];
-    const region = terrainRegionAt(x, z);
-    const variation = 0.94 + 0.055 * (
-      0.5 + 0.5 * Math.sin(x * 0.0127 + Math.sin(z * 0.006) * 2.4)
-      * Math.cos(z * 0.0113 - x * 0.004)
-    );
-    const slope = 1 - Math.max(0, Math.min(1, normal.getY(i)));
+    const x = centerX + positions[i*3], z = centerZ + positions[i*3+2], h = heights[i];
+    const region = terrainRegionAt(x,z);
+    const variation = 0.94 + 0.055*(0.5+0.5*Math.sin(x*0.0127+Math.sin(z*0.006)*2.4)*Math.cos(z*0.0113-x*0.004));
+    const slope = 1-Math.max(0,Math.min(1,normal.getY(i)));
     let color;
-    if (region === 'sea') {
-      color = waterBed.clone();
-    } else if (region === 'city') {
-      color = asphalt.clone();
-    } else if (region === 'mountain') {
-      const strata = 0.5 + 0.5 * Math.sin(h * 0.095 + x * 0.003 + z * 0.004);
-      color = deepRock.clone().lerp(rock, 0.28 + strata * 0.22);
-      color.lerp(rockLight, Math.max(0, Math.min(0.68, slope * 1.18 + h / 240)));
-      color.lerp(sunRock, Math.min(0.28, Math.max(0, h - 110) / 280));
-    } else if (region === 'coast') {
-      color = coast.clone().lerp(rock, Math.min(0.42, slope * 0.8));
-    } else {
-      const patch = 0.5 + 0.5 * Math.sin(x * 0.0048 + z * 0.0071)
-        * Math.cos(z * 0.0039 - x * 0.0021);
-      color = sand.clone().lerp(gravel, 0.12 + patch * 0.18);
-      color.lerp(rock, Math.min(0.22, slope * 0.7));
+    if (region === 'sea') color = waterBed.clone();
+    else if (region === 'city') color = asphalt.clone();
+    else if (region === 'mountain') {
+      const strata = 0.5+0.5*Math.sin(h*0.095+x*0.003+z*0.004);
+      color = deepRock.clone().lerp(rock,0.28+strata*0.22);
+      color.lerp(rockLight,Math.max(0,Math.min(0.68,slope*1.18+h/240)));
+      color.lerp(sunRock,Math.min(0.28,Math.max(0,h-110)/280));
+    } else if (region === 'coast') color = coast.clone().lerp(rock,Math.min(0.42,slope*0.8));
+    else {
+      const patch = 0.5+0.5*Math.sin(x*0.0048+z*0.0071)*Math.cos(z*0.0039-x*0.0021);
+      color = sand.clone().lerp(gravel,0.12+patch*0.18);
+      color.lerp(rock,Math.min(0.22,slope*0.7));
     }
-    // Blend mountain colour over a broad zone so no straight texture seam
-    // remains where the ridge transitions to the city approach or sea.
     if (z > -2820 && z < -2500) {
-      const mountainTone = deepRock.clone()
-        .lerp(rock, 0.42 + 0.12 * variation)
-        .lerp(rockLight, Math.min(0.22, slope * 0.18 + h / 900));
-      const fade = smooth01((-z - 2500) / 320);
-      color = asphalt.clone().lerp(mountainTone, fade);
+      const mountainTone = deepRock.clone().lerp(rock,0.42+0.12*variation).lerp(rockLight,Math.min(0.22,slope*0.18+h/900));
+      color = asphalt.clone().lerp(mountainTone,smooth01((-z-2500)/320));
     } else if (z <= -3070 && z > -3400) {
-      const mountainTone = deepRock.clone()
-        .lerp(rock, 0.42 + 0.12 * variation)
-        .lerp(rockLight, Math.min(0.22, slope * 0.18 + h / 900));
-      const fade = smooth01((-z - 3070) / 330);
-      color = mountainTone.lerp(waterBed, fade);
+      const mountainTone = deepRock.clone().lerp(rock,0.42+0.12*variation).lerp(rockLight,Math.min(0.22,slope*0.18+h/900));
+      color = mountainTone.lerp(waterBed,smooth01((-z-3070)/330));
     }
-
     color.multiplyScalar(variation);
-    colors[i * 3] = color.r;
-    colors[i * 3 + 1] = color.g;
-    colors[i * 3 + 2] = color.b;
+    colors[i*3]=color.r; colors[i*3+1]=color.g; colors[i*3+2]=color.b;
   }
-
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
   geometry.computeBoundingSphere();
-  const terrainTexture = createTerrainTexture();
-  const material = new THREE.MeshStandardMaterial({
-    map: terrainTexture,
-    bumpMap: terrainTexture,
-    bumpScale: 0.18,
-    vertexColors: true,
-    roughness: 0.96,
-    metalness: 0.015,
-  });
-  const terrain = new THREE.Mesh(geometry, material);
-  terrain.name = 'Procedural Mission Terrain';
-  terrain.userData.isMissionTerrain = true;
-  terrain.frustumCulled = true;
-  terrain.receiveShadow = true;
+  let active=-1, groupStart=0;
+  for (let iz=0;iz<sz;iz++) {
+    const rowZ=centerZ-depth/2+((iz+0.5)/sz)*depth;
+    const material=terrainMaterialIndex(terrainRegionAt(centerX,rowZ));
+    if (material!==active) {
+      if (active>=0) geometry.addGroup(groupStart,iz*sx*6-groupStart,active);
+      active=material; groupStart=iz*sx*6;
+    }
+  }
+  if (active>=0) geometry.addGroup(groupStart,indices.length-groupStart,active);
+  return geometry;
+}
+function createMissionTerrain() {
+  const terrain = new THREE.Group();
+  terrain.name = 'Mission Terrain — distance-based LOD';
+  const tileWidth=(Z.MAP_XHALF*2)/2, tileDepth=(Z.MAP_ZMAX-Z.MAP_ZMIN)/4;
+  const levels=[{segments:72,distance:0},{segments:36,distance:1700},{segments:16,distance:3400}];
+  for (let tz=0;tz<4;tz++) for (let tx=0;tx<2;tx++) {
+    const centerX=-Z.MAP_XHALF+(tx+0.5)*tileWidth, centerZ=Z.MAP_ZMIN+(tz+0.5)*tileDepth;
+    const lod=new THREE.LOD();
+    lod.name=\`Terrain LOD tile \${tx}-\${tz}\`;
+    lod.position.set(centerX,0,centerZ); lod.userData.isMissionTerrain=true;
+    for (const level of levels) {
+      const geometry=createTerrainTile(centerX,centerZ,tileWidth,tileDepth,level.segments,level.segments);
+      const mesh=new THREE.Mesh(geometry,terrainMaterials);
+      mesh.name=\`Terrain mesh \${level.segments}x\${level.segments}\`;
+      mesh.receiveShadow=true; mesh.frustumCulled=true;
+      lod.addLevel(mesh,level.distance);
+    }
+    terrain.add(lod);
+  }
   return terrain;
 }
-
+function createAtmosphericEnvironment(scene) {
+  const sky=new Sky();
+  sky.name='Atmospheric sky — Rayleigh and Mie scattering';
+  sky.scale.setScalar(450000);
+  const uniforms=sky.material.uniforms;
+  uniforms.turbidity.value=7.2; uniforms.rayleigh.value=2.1;
+  uniforms.mieCoefficient.value=0.005; uniforms.mieDirectionalG.value=0.82;
+  uniforms.sunPosition.value.copy(new THREE.Vector3(-0.42,0.78,-0.46).normalize());
+  scene.add(sky);
+  const cloudMaterial=new THREE.ShaderMaterial({
+    uniforms:{cloudBase:{value:500.0},cloudThickness:{value:520.0},cloudDensity:{value:0.58}},
+    vertexShader:\`
+      varying vec3 vWorldPosition;
+      void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vWorldPosition=wp.xyz; gl_Position=projectionMatrix*viewMatrix*wp; }
+    \`,
+    fragmentShader:\`
+      varying vec3 vWorldPosition;
+      uniform float cloudBase; uniform float cloudThickness; uniform float cloudDensity;
+      float hash31(vec3 p){p=fract(p*0.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+      float noise3(vec3 p){
+        vec3 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
+        return mix(
+          mix(mix(hash31(i),hash31(i+vec3(1.,0.,0.)),f.x),mix(hash31(i+vec3(0.,1.,0.)),hash31(i+vec3(1.,1.,0.)),f.x),f.y),
+          mix(mix(hash31(i+vec3(0.,0.,1.)),hash31(i+vec3(1.,0.,1.)),f.x),mix(hash31(i+vec3(0.,1.,1.)),hash31(i+vec3(1.,1.,1.)),f.x),f.y),f.z);
+      }
+      float fbm(vec3 p){float v=0.,a=0.5;for(int i=0;i<3;i++){v+=noise3(p)*a;p*=2.03;a*=0.5;}return v;}
+      void main(){
+        vec3 ray=normalize(vWorldPosition-cameraPosition);
+        float rayLength=length(vWorldPosition-cameraPosition),stepLength=rayLength/18.0;
+        float transmittance=1.0;vec3 accumulated=vec3(0.0);
+        for(int i=0;i<18;i++){
+          vec3 point=cameraPosition+ray*((float(i)+0.5)*stepLength);
+          float h=(point.y-cloudBase)/cloudThickness;
+          if(h>0.0&&h<1.0){
+            vec3 q=point*0.0021;
+            float broad=fbm(q),detail=fbm(q*2.7+vec3(13.,4.,7.));
+            float vertical=smoothstep(0.,0.18,h)*(1.-smoothstep(0.68,1.,h));
+            float density=smoothstep(0.49,0.72,broad+detail*0.18)*vertical*cloudDensity;
+            float sampleAlpha=density*0.105;
+            vec3 lit=mix(vec3(0.62,0.68,0.73),vec3(0.97,0.985,1.0),clamp(h+0.25,0.,1.));
+            accumulated+=lit*sampleAlpha*transmittance;
+            transmittance*=1.-sampleAlpha;
+          }
+        }
+        float alpha=1.-transmittance;if(alpha<0.012)discard;
+        gl_FragColor=vec4(accumulated/max(alpha,0.001),alpha*0.76);
+      }
+    \`,
+    side:THREE.BackSide,transparent:true,depthWrite:false,depthTest:true,
+  });
+  const volume=new THREE.Mesh(new THREE.SphereGeometry(4400,40,28),cloudMaterial);
+  volume.name='Volumetric cloud layer — ray marching';
+  volume.position.set(0,0,(Z.MAP_ZMIN+Z.MAP_ZMAX)/2);
+  volume.renderOrder=8;volume.frustumCulled=false;scene.add(volume);
+  window.__skyLoaded=true;window.__volumetricCloudsReady=true;
+}
 function addTerrainStones(world) {
   const count = 1250;
   const geometry = new THREE.IcosahedronGeometry(1, 1);
@@ -526,6 +597,7 @@ export function buildWorld(scene) {
   // ---------------- lights & sky ----------------
   scene.background = new THREE.Color(0x9ec4e8);
   scene.fog = new THREE.Fog(0xa9c6e4, 700, 4200);
+  createAtmosphericEnvironment(scene);
 
   const hemi = new THREE.HemisphereLight(0xbfd8f2, 0x8a7a55, 0.95);
   scene.add(hemi);
@@ -882,45 +954,19 @@ function fitToBox(obj, targetSize) {
 // ---------------- async model upgrades (GLB assets) ----------------
 // Swaps procedural visuals for the uploaded GLB models and regenerates
 // colliders from the real geometry.
-export async function enhanceWorld(world, colliders, launcher) {
+export async function enhanceWorld(world, colliders, launcher, zone = 'initial') {
   const jobs = [];
+  if (zone === 'initial') {
+    // Ground, palms, sky and launch truck are already procedural and ready.
+    window.__desertLoaded=true; window.__palmLoaded=true;
+    window.__truckLoaded=true; window.__skyLoaded=true;
+  }
 
-  // ---- skybox dome (basic sky) ----
-  jobs.push(gltfLoader.loadAsync(MODEL_URL.sky).then(gltf => {
-    const sky = gltf.scene;
-    sky.scale.setScalar(8000);
-    sky.traverse(o => {
-      if (o.isMesh) {
-        o.material.side = THREE.BackSide;
-        o.material.fog = false;
-        o.material.depthWrite = false;
-        o.renderOrder = -10;
-      }
-    });
-    world.add(sky);
-    window.__skyLoaded = true;
-  }).catch(e => console.warn('sky model failed:', e)));
+  // Sky, terrain, palms and launcher are generated procedurally in buildWorld().
+  window.__desertLoaded=true; window.__palmLoaded=true;
 
-  // The old single desert tile is superseded by the continuous procedural terrain.
-  window.__desertLoaded = true;
 
-  // Palms are generated from a tapered trunk and individual feathered fronds.
-  window.__palmLoaded = true;
-
-  // ---- truck launcher model replaces the procedural truck ----
-  jobs.push(gltfLoader.loadAsync(MODEL_URL.truck).then(gltf => {
-    const truck = gltf.scene;
-    // The source GLB is already close to metric: keep its wheelbase and height
-    // proportional instead of stretching it to the old oversized placeholder.
-    fitToBox(truck, 13.2);
-    const b2 = new THREE.Box3().setFromObject(truck);
-    const center = b2.getCenter(new THREE.Vector3());
-    truck.position.set(-center.x, -b2.min.y, -center.z);
-    launcher.clear();
-    launcher.add(truck);
-    window.__truckLoaded = true;
-  }).catch(e => console.warn('truck model failed:', e)));
-
+  if (zone === 'coast') {
   // ---- Ericsson military control terminal at the radar compound ----
   jobs.push(gltfLoader.loadAsync(MODEL_URL.terminal).then(gltf => {
     const term = gltf.scene;
@@ -934,6 +980,9 @@ export async function enhanceWorld(world, colliders, launcher) {
     world.add(term);
     window.__terminalLoaded = true;
   }).catch(e => console.warn('terminal model failed:', e)));
+
+
+  }
 
   // ---- model placement helper: fit to real-world size, sit on ground, add a solid collider ----
   function placeModel(url, targetSize, x, z, ry, colliderR, yBase = 0, targetDims = null) {
@@ -974,6 +1023,7 @@ export async function enhanceWorld(world, colliders, launcher) {
 
   // Radar outpost hills are part of terrainHeightAt(), not separate meshes.
 
+  if (zone === 'coast') {
   // ---- enemy air-defence layout around the target compound ----
   const CR = Z.RADAR;
   // Equipment is placed using metric-sized envelopes rather than one arbitrary
@@ -993,9 +1043,13 @@ export async function enhanceWorld(world, colliders, launcher) {
   jobs.push(placeModel(MODEL_URL.hilltop, 42, -1750, -4780, 0.7, 0));
   jobs.push(placeModel(MODEL_URL.hilltopRuin, 36, 2100, -5050, -1.2, 0));
 
+
+  }
+
   // Central mountains are generated by the continuous terrain height field.
   // No separate GLB terrain slabs are placed here, so no hard texture seam remains.
 
+  if (zone === 'city') {
   // ---- low-poly city replaces procedural buildings ----
   jobs.push(gltfLoader.loadAsync(MODEL_URL.city).then(gltf => {
     const city = gltf.scene;
@@ -1055,6 +1109,10 @@ export async function enhanceWorld(world, colliders, launcher) {
     window.__cityLoaded = true;
   }).catch(e => console.warn('city model failed:', e)));
 
+
+  }
+
+  if (zone === 'sea') {
   // ---- destroyer replaces procedural warship ----
   jobs.push(gltfLoader.loadAsync(MODEL_URL.destroyer).then(gltf => {
     const ship = colliders.ship.ref;
@@ -1105,6 +1163,10 @@ export async function enhanceWorld(world, colliders, launcher) {
     window.__shipDimensions = [dimensions.x, dimensions.y, dimensions.z];
   }).catch(e => console.warn('destroyer model failed:', e)));
 
+
+  }
+
+  if (zone === 'coast') {
   // ---- coastal radar (target) ----
   jobs.push(gltfLoader.loadAsync(MODEL_URL.radar).then(gltf => {
     const radar = colliders.radar.ref;
@@ -1137,6 +1199,9 @@ export async function enhanceWorld(world, colliders, launcher) {
     window.__radarDimensions = [dimensions.x, dimensions.y, dimensions.z];
   }).catch(e => console.warn('radar model failed:', e)));
 
+
+  }
+
   await Promise.all(jobs);
   // Build once after asynchronous model placement is complete. Runtime collision
   // checks then inspect only nearby cells instead of scanning the full world.
@@ -1147,4 +1212,11 @@ export async function enhanceWorld(world, colliders, launcher) {
     mountains: buildSpatialIndex(colliders.mountains),
   };
   return { cramSites };
+}
+
+
+// Request a mission zone only when the aircraft is approaching it.
+export async function loadMissionZone(world, colliders, launcher, zone) {
+  if (!['city','sea','coast'].includes(zone)) throw new Error('Unknown mission zone: '+zone);
+  return enhanceWorld(world,colliders,launcher,zone);
 }
